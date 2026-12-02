@@ -2,35 +2,31 @@ import * as THREE from 'three';
 
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x1b1440);
-  scene.fog = new THREE.Fog(0x1b1440, 12, 30);
+  scene.fog = new THREE.Fog(0x1b1440, 25, 75);
 
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
   camera.position.set(0, 1.8, 5.4);
 
-  // Lights
+  // Lights (the sun follows the baby so shadows stay sharp near it)
   scene.add(new THREE.HemisphereLight(0xbfb3ff, 0x2a1f55, 0.9));
   const sun = new THREE.DirectionalLight(0xffe2b0, 1.1);
-  sun.position.set(4, 8, 5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 25 });
+  Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 });
   sun.shadow.camera.updateProjectionMatrix();
-  scene.add(sun);
-
-  // Ground
-  const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(8, 48),
-    new THREE.MeshStandardMaterial({ color: 0x3b7a57 })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  scene.add(ground);
+  scene.add(sun, sun.target);
+  function follow(x, z) {
+    sun.target.position.set(x, 0, z);
+    sun.position.set(x + 6, 12, z + 6);
+    sun.target.updateMatrixWorld();
+  }
+  follow(0, 0);
 
   // Stars
   const sp = new Float32Array(300 * 3);
@@ -53,22 +49,6 @@ export function createScene(canvas) {
   );
   moon.position.set(-22, 26, -45);
   scene.add(moon);
-
-  // Little flowers (one draw call)
-  const flowers = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.07, 8, 6),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), 70);
-  const palette = [0xff8fb1, 0xffd166, 0x9be7ff, 0xc8a2ff];
-  const m4 = new THREE.Matrix4();
-  const c = new THREE.Color();
-  for (let i = 0; i < 70; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = 2.6 + Math.random() * 5;
-    m4.makeTranslation(Math.cos(a) * r, 0.07, Math.sin(a) * r);
-    flowers.setMatrixAt(i, m4);
-    flowers.setColorAt(i, c.setHex(palette[i % 4]));
-  }
-  scene.add(flowers);
 
   // Smooth camera rig: other code just sets a goal.
   const cam = { pos: camera.position.clone(), look: new THREE.Vector3(0, 0.9, 0), speed: 2 };
@@ -128,5 +108,5 @@ export function createScene(canvas) {
   }
   frame();
 
-  return { scene, camera, renderer, goTo, shake, pick, onFrame: (fn) => updaters.push(fn) };
+  return { scene, camera, renderer, goTo, shake, pick, follow, onFrame: (fn) => updaters.push(fn) };
 }
