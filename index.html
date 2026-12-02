@@ -26,8 +26,15 @@
 
 <div id="hud" class="hidden"><span id="hudText"></span></div>
 <div id="roomLabel" class="hidden"></div>
+<div id="needs" class="hidden"></div>
+<div id="wallet" class="hidden">⭐ <span id="stars">0</span></div>
+<div id="bubble" class="hidden"></div>
 <div id="caption"></div>
 <div id="flash"></div>
+<div id="dim"></div>
+<div id="camFlash"></div>
+<div id="toast"></div>
+<div id="micDot" class="hidden">● listening</div>
 <div id="joyBase" class="hidden"><div id="joyKnob"></div></div>
 <button id="skipBtn" class="chip hidden">Skip ▸▸</button>
 <button id="muteBtn" class="chip hidden">🔊</button>
@@ -35,6 +42,32 @@
 <div id="bottom">
   <div id="parentBar" class="hidden"></div>
   <button id="continueBtn" class="hidden">Go home →</button>
+</div>
+
+<div id="actionBar" class="hidden">
+  <button data-act="food"><i>🍎</i><small>Feed</small></button>
+  <button data-act="bath"><i>🛁</i><small>Bath</small></button>
+  <button data-act="sleep"><i>🛏️</i><small>Sleep</small></button>
+  <button data-act="play"><i>🎾</i><small>Play</small></button>
+  <button data-act="talk" id="talkBtn"><i>🎤</i><small>Talk</small></button>
+  <button data-act="photo"><i>📷</i><small>Photo</small></button>
+  <button data-act="style"><i>👕</i><small>Style</small></button>
+  <button data-act="album"><i>🖼️</i><small>Album</small></button>
+</div>
+
+<div id="sheet" class="hidden">
+  <div class="sheetBox">
+    <div class="sheetHead"><span id="sheetTitle"></span><button id="sheetClose">✕</button></div>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
+<div id="photoView" class="hidden">
+  <img id="photoImg" alt="photo">
+  <div class="row">
+    <a id="photoDl" download="vale-photo.jpg">Save to phone</a>
+    <button id="photoClose">Close</button>
+  </div>
 </div>
 
 <script type="module" src="js/main.js"></script>
