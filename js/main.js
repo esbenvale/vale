@@ -2,25 +2,31 @@ import * as THREE from 'three';
 import { load, save, wipe } from './storage.js';
 import * as Sim from './sim/core.js';
 import * as Care from './sim/care.js';
+import * as Explore from './sim/explore.js';
+import * as Wardrobe from './sim/wardrobe.js';
 import * as Snd from './audio.js';
 import { createScene } from './render/scene.js';
 import { createCreature } from './render/creature.js';
 import { createPoses } from './render/poses.js';
+import { createOutfit } from './render/outfit.js';
 import { createParticles } from './render/particles.js';
 import { createHatch, BABY_SCALE } from './render/hatch.js';
 import { buildHome } from './world/home.js';
 import { createNav } from './world/nav.js';
 import { createToys, HOME_TOYS } from './world/toys.js';
+import { createMaps, createItems, MAPS } from './world/maps.js';
 import { createInput } from './input.js';
 import { createWalker } from './world/walker.js';
 import { createActions } from './world/actions.js';
-import { createVoice } from './voice.js';
+import { createDesigner } from './designer.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'save';
-let state = null, api, creature, poses, particles, hatch, home, nav, toys, input, walker, actions, voice;
+const UNLOCK_ALL = new URLSearchParams(location.search).has('unlock');
+let state = null, api, creature, poses, outfit, particles, hatch, home, nav, toys, maps, items, input, walker, actions, designer;
 let activeParent = 'p1', canContinueEarly = false, saveTimer = null;
 let album = [], held = false, heldAt = 0, lp = null, bubbleEmoji = null, hudT = 0;
+let world = 'home', curMap = null, curResolve = null, travelling = false, aiT = 0, aiGoal = null;
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 
 // ---------- top text / errors ----------
@@ -36,14 +42,14 @@ function showError(msg) {
 window.addEventListener('error', (e) => showError(e.message || 'error'));
 window.addEventListener('unhandledrejection', (e) => showError(e.reason?.message || 'promise error'));
 
-// ---------- UI helpers (used by actions.js) ----------
+// ---------- UI helpers (used by actions.js and designer.js) ----------
 const ui = {
   toast(msg) {
     const t = $('toast');
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(ui._t);
-    ui._t = setTimeout(() => t.classList.remove('show'), 2400);
+    ui._t = setTimeout(() => t.classList.remove('show'), 2600);
   },
   bubble(emoji) {
     bubbleEmoji = emoji;
@@ -72,6 +78,7 @@ function updateNeeds() {
     el.classList.toggle('low', v < 35);
   }
   $('stars').textContent = Math.floor(state.wallet.stars);
+  $('gems').textContent = Math.floor(state.wallet.gems || 0);
   poses?.setDirt(Math.max(0, Math.min(1, (60 - n.hygiene) / 60)));
 }
 
@@ -96,6 +103,8 @@ const callbacks = {
   },
   onRevealReady() { showGreetingBar(); },
 };
+
+// Weather for the home island: the same for everyone in a given 3-hour block.
 function pickWeather() {
   const q = new URLSearchParams(location.search).get('weather');
   if (q) return q;
@@ -104,6 +113,10 @@ function pickWeather() {
   return x < 0.55 ? 'clear' : x < 0.8 ? 'cloudy' : 'rain';
 }
 
+const prepare = (s) => { Sim.migrate(s); Care.migrateCare(s); Explore.migrateExplore(s); Wardrobe.migrateWardrobe(s); };
+const applyOutfit = () => outfit.apply(state.creature.wardrobe.current);
+const hideBars = (h) => { $('actionBar').classList.toggle('hidden', h); $('parentBar').classList.toggle('hidden', h); };
+
 // ---------- boot ----------
 async function boot() {
   if (new URLSearchParams(location.search).has('reset')) {
@@ -111,70 +124,63 @@ async function boot() {
     history.replaceState(null, '', location.pathname);
   }
   state = await load(KEY);
-  if (state) { Sim.migrate(state); Care.migrateCare(state); }
+  if (state) prepare(state);
   album = (await load('album')) || [];
 
   api = createScene($('game'));
   api.onError = (e) => showError('frame: ' + (e?.message || e));
   api.setWeather(pickWeather());
-  setInterval(() => api.setWeather(pickWeather()), 60000);
+  setInterval(() => { if (world === 'home') api.setWeather(pickWeather()); }, 60000);
 
   home = buildHome(api.scene);
   nav = createNav(home);
+  curResolve = home.resolve;
   toys = createToys(api.scene, { sfx: (n) => Snd.sfx[n]?.(), kick: onKick });
   toys.load(HOME_TOYS, home.resolve);
+  maps = createMaps(api.scene);
   particles = createParticles(api.scene);
+  items = createItems(api.scene, particles);
   creature = createCreature();
   creature.onSound = (n) => Snd.sfx[n]?.();
   creature.root.visible = false;
   api.scene.add(creature.root);
   poses = createPoses(creature);
+  outfit = createOutfit(creature, poses);
   hatch = createHatch({ scene: api.scene, api, creature, particles, callbacks });
   input = createInput({ joyBase: $('joyBase'), joyKnob: $('joyKnob'), onTap });
-  walker = createWalker({ creature, input, api, world: home });
+  walker = createWalker({ creature, input, api, world: { resolve: (p, r) => curResolve(p, r) } });
   actions = createActions({
     creature, poses, walker, nav, particles, toys, api, ui,
     getState: () => state, getParent: () => activeParent,
   });
-  voice = createVoice({
-    onSpeech() { poses.setListening(true); },
-    onPlay() { poses.setListening(false); creature.setExpression('happy', 99); },
-    onEnd() {
-      const r = Care.talk(state, activeParent);
-      persistSoon(); updateNeeds();
-      creature.setExpression('happy', 1.2);
-      poses.setListening(true);
-      if (r.stars) ui.toast(`+${r.stars}⭐ for chatting`);
-    },
-  });
+  designer = createDesigner({ outfit, getState: () => state, walker, actions, ui, persist: persistSoon, hideBars });
 
   let moteT = 0, lastRoom = '';
   api.onFrame((dt, t) => {
     creature.update(dt, t);
     poses.update(dt, t);            // pose layer runs after the base animation
+    outfit.update(dt, t);
     hatch.update(dt, t);
     actions.update(dt);             // before the walker so a cancel lands first
+    mapAI(dt);
     walker.update(dt);
     const cp = creature.root.position;
     toys.update(dt, t, { x: cp.x, z: cp.z, y: cp.y }, walker.getSpeed());
+    if (world !== 'home') items.update(dt, t, cp, onFound);
     if (walker.isEnabled()) {
       hudT += dt;
-      if (hudT > 0.5) {
-        Care.tickCare(state, hudT);
-        Sim.advance(state);
-        updateNeeds();
-        hudT = 0;
-      }
+      if (hudT > 0.5) { Care.tickCare(state, hudT); Sim.advance(state); updateNeeds(); hudT = 0; }
     }
     if (held && performance.now() - heldAt > 8000) drop();      // never stay stuck in the air
-    if (voice.isOn()) poses.setTalk(voice.mode() === 'playing' ? Math.min(1, voice.level() * 6) : 0);
     particles.update(dt);
     api.follow(cp.x, cp.z);
-    moteT -= dt;
-    if (moteT < 0) { particles.mote(); moteT = 0.18; }
-    if (walker.isEnabled()) {
-      const rm = home.roomAt(cp.x, cp.z);
-      if (rm !== lastRoom) { lastRoom = rm; $('roomLabel').textContent = rm; }
+    if (world === 'home') {
+      moteT -= dt;
+      if (moteT < 0) { particles.mote(); moteT = 0.18; }
+      if (walker.isEnabled()) {
+        const rm = home.roomAt(cp.x, cp.z);
+        if (rm !== lastRoom) { lastRoom = rm; $('roomLabel').textContent = rm; }
+      }
     }
     if (bubbleEmoji) {
       creature.headWorld(tmp);
@@ -187,7 +193,7 @@ async function boot() {
   });
 
   // Overlays swallow their own touches so they never move the baby.
-  for (const id of ['sheet', 'photoView', 'actionBar', 'needs']) {
+  for (const id of ['sheet', 'photoView', 'actionBar', 'needs', 'designer']) {
     $(id).addEventListener('pointerdown', (e) => e.stopPropagation());
   }
   window.addEventListener('pointerdown', onPointerDown);
@@ -201,6 +207,7 @@ async function boot() {
     Snd.unlock();
     onAct(b.dataset.act);
   });
+  $('hot').addEventListener('click', () => travel('home'));
   $('sheetClose').addEventListener('click', closeSheet);
   $('sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
   $('photoClose').addEventListener('click', () => $('photoView').classList.add('hidden'));
@@ -208,6 +215,7 @@ async function boot() {
   $('muteBtn').addEventListener('click', () => { $('muteBtn').textContent = Snd.toggleMute() ? '🔇' : '🔊'; });
   $('skipBtn').addEventListener('click', () => { canContinueEarly = true; hatch.skip(); });
   $('continueBtn').addEventListener('click', enterHome);
+
   if (!state) {
     $('setup').classList.remove('hidden');
     $('startBtn').addEventListener('click', onStart);
@@ -220,9 +228,7 @@ async function boot() {
   }
 
   setInterval(persist, 10000);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { persist(); if (held) drop(); if (voice.isOn()) stopTalk(); }
-  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); if (held) drop(); } });
 }
 
 async function onStart() {
@@ -231,7 +237,7 @@ async function onStart() {
   if (a.toLowerCase() === b.toLowerCase()) { alert('Parents need different names.'); return; }
   try { Snd.unlock(); } catch (e) { showError('audio: ' + e.message); }
   state = Sim.createState([a, b]);
-  Care.migrateCare(state);
+  prepare(state);
   await persist();
   $('setup').classList.add('hidden');
   startCinematic();
@@ -242,6 +248,7 @@ function startCinematic() {
   setHud('');
   $('muteBtn').classList.remove('hidden');
   if (localStorage.getItem('vale_hatch_seen')) $('skipBtn').classList.remove('hidden');
+  applyOutfit();
   Snd.startMusic('mystery');
   hatch.start();
 }
@@ -250,6 +257,7 @@ function resumeHome() {
   $('hud').classList.remove('hidden');
   $('muteBtn').classList.remove('hidden');
   Snd.startMusic('warm');
+  applyOutfit();
   hatch.restore(BABY_SCALE);
   if (!state.flags.introDone) showGreetingBar();
   else enterHomeUI();
@@ -299,10 +307,10 @@ function enterHome() {
 
 function enterHomeUI() {
   buildNeeds();
-  applyStyle();
+  applyOutfit();
   updateNeeds();
   for (const id of ['needs', 'wallet', 'actionBar', 'roomLabel']) $(id).classList.remove('hidden');
-  setHud('Walk: left side / WASD · Look: right side · Tap = pat · Hold = pick up · Tap toys!');
+  setHud('Walk: left side / WASD · Look: right side · 🗺️ Maps · 👗 Wardrobe');
   renderWhoBar();
   walker.enable(true);
   actions.setActive(true);
@@ -337,27 +345,131 @@ function onKick() {
   Care.boost(state, 'recreation', 0.4);
   if (Math.random() < 0.12) creature.react('giggle');
 }
+// ---------- maps: travel, treasures, away-from-home autonomy ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function travel(id) {
+  if (travelling || id === world || !walker.isEnabled()) return;
+  if (id !== 'home' && !Explore.unlocked(state, id, UNLOCK_ALL)) {
+    ui.toast(`🔒 ${MAPS[id].name} needs ${Explore.XP_NEED[id]} XP`);
+    return;
+  }
+  travelling = true;
+  actions.cancel(); closeSheet(); walker.freeze(true);
+  $('fade').classList.add('on');
+  await sleep(450);
+  try { enterWorld(id); } catch (e) { showError('travel: ' + (e.message || e)); }
+  await sleep(450);
+  $('fade').classList.remove('on');
+  walker.freeze(false);
+  travelling = false;
+}
+
+function enterWorld(id) {
+  aiGoal = null; aiT = 0;
+  items.clear();
+  if (curMap) curMap.group.visible = false;
+  world = id;
+  if (id === 'home') {
+    curMap = null;
+    home.group.visible = true;
+    curResolve = home.resolve;
+    toys.load(HOME_TOYS, home.resolve);
+    walker.place(0, -8.5, { heading: 0 });
+    actions.setActive(true);
+    api.setWeather(pickWeather());
+    $('hot').classList.add('hidden');
+    $('roomLabel').textContent = 'Garden';
+  } else {
+    curMap = maps.get(id);
+    home.group.visible = false;
+    curMap.group.visible = true;
+    curResolve = curMap.resolve;
+    toys.load(curMap.toys, curMap.resolve);
+    walker.place(curMap.spawn[0], curMap.spawn[1], { heading: 0 });
+    actions.setActive(false);
+    api.setWeather(MAPS[id].weather || pickWeather());
+    const round = Explore.getRound(state, id);
+    items.load(curMap, round, MAPS[id].items);
+    $('hot').textContent = '🏠 Home';
+    $('hot').classList.remove('hidden');
+    $('roomLabel').textContent = `${MAPS[id].emoji} ${MAPS[id].name}`;
+    ui.toast(round.found.length >= 8 ? 'All treasures found here! 🎉' : `${MAPS[id].emoji} Find the treasures! ${8 - round.found.length} left (3 are hidden ✨)`);
+  }
+  persistSoon();
+}
+
+function onFound(idx) {
+  const r = Explore.collect(state, world, idx, MAPS[world].items);
+  if (!r) return;
+  Snd.sfx[r.hidden ? 'hello' : 'yum']?.();
+  creature.react('giggle');
+  hearts(r.hidden ? 16 : 8);
+  let m = `${r.def[1]} ${r.def[2]}! +${r.stars}⭐${r.gems ? ` +${r.gems}💎` : ''}`;
+  if (r.hidden) m = '✨ Hidden find! ' + m;
+  m += r.complete ? ' · 🎉 Map complete!' : ` · ${r.left} left`;
+  ui.toast(m);
+  updateNeeds();
+  persistSoon();
+}
+
+// Simple autonomy away from home: wander, sometimes head for a treasure.
+function mapAI(dt) {
+  if (world === 'home' || travelling || held || designer.isOpen() || !walker.isEnabled()) return;
+  if (walker.manualActive()) { aiT = 0; aiGoal = null; return; }
+  aiT += dt;
+  if (aiGoal) {
+    if (walker.autoDone() || aiT > 14) {
+      if (aiGoal === 'play') {
+        const r = Care.playDone(state, activeParent, true, state.creature.needs.recreation);
+        ui.refresh(); creature.react('giggle');
+        ui.toast(`That was fun! 🎾${r.stars ? ` · +${r.stars}⭐` : ''}`);
+      }
+      aiGoal = null; aiT = 0;
+    }
+    return;
+  }
+  if (aiT < 6) return;
+  aiT = 0;
+  const p = walker.getPos();
+  const it = Math.random() < 0.35 ? items.nearest(p) : null;
+  let x, z;
+  if (it) { x = it[0]; z = it[1]; }
+  else { const a = Math.random() * 6.283, d = 3 + Math.random() * 5; x = p.x + Math.cos(a) * d; z = p.z + Math.sin(a) * d; }
+  aiGoal = 'wander';
+  walker.setAuto(x, z, false, 0.4);
+}
+
+function mapPlay() {
+  const l = toys.all().filter((o) => !o.k.tub);
+  if (!l.length) return;
+  const o = l[Math.floor(Math.random() * l.length)];
+  aiGoal = 'play'; aiT = 0;
+  walker.setAuto(o.p.x, o.p.z, true, 0.15);
+}
+
+// ---------- action bar ----------
 function onAct(a) {
-  if (!walker.isEnabled() || held) return;
-  if (voice.isOn() && a !== 'talk' && a !== 'photo') stopTalk();
+  if (!walker.isEnabled() || held || travelling || designer.isOpen()) return;
+  const homeOnly = ['food', 'bath', 'sleep'];
+  if (world !== 'home' && homeOnly.includes(a)) { ui.toast("Let's go home first 🏠"); return; }
   switch (a) {
     case 'food': openFoodSheet(); break;
     case 'bath': actions.bath(); break;
     case 'sleep': if (actions.currentId() === 'sleep') actions.cancel(); else actions.sleep(false); break;
-    case 'play': actions.play(false); break;
-    case 'talk': toggleTalk(); break;
+    case 'play': if (world === 'home') actions.play(false); else mapPlay(); break;
     case 'photo': takePhoto(); break;
-    case 'style': openStyleSheet(); break;
+    case 'style': openWardrobe(); break;
     case 'album': openAlbum(); break;
-    case 'map': ui.toast('Maps arrive in the next update 🗺️'); break;
+    case 'map': openMaps(); break;
   }
 }
 
-function sheet(title, items) {
+function sheet(title, list) {
   $('sheetTitle').textContent = title;
   const body = $('sheetBody');
   body.innerHTML = '';
-  for (const it of items) {
+  for (const it of list) {
     const b = document.createElement('button');
     b.className = 'opt';
     b.innerHTML = it.img
@@ -379,49 +491,36 @@ function openFoodSheet() {
   }));
 }
 
-function openStyleSheet() {
-  const s = state.creature.style;
-  const items = Object.entries(Care.BODY_COLORS).map(([k, hex]) => ({
-    emoji: '●', color: '#' + hex.toString(16).padStart(6, '0'), label: k,
-    sub: s.body === k ? '✓' : '', onClick: () => { setStyle({ body: k }); openStyleSheet(); },
-  }));
-  items.push({ emoji: '🎉', label: 'Party hat', sub: s.hat ? 'on' : 'off', onClick: () => { setStyle({ hat: !s.hat }); openStyleSheet(); } });
-  sheet('Wardrobe', items);
-}
-function setStyle(p) { Object.assign(state.creature.style, p); applyStyle(); persistSoon(); }
-function applyStyle() {
-  const s = state.creature.style;
-  poses.setBodyColor(Care.BODY_COLORS[s.body] ?? Care.BODY_COLORS.mint);
-  poses.setHat(!!s.hat);
+function openMaps() {
+  const list = [{ emoji: '🏠', label: 'Home Island', sub: world === 'home' ? 'you are here' : 'go home', onClick: () => travel('home') }];
+  for (const [id, m] of Object.entries(MAPS)) {
+    const ok = Explore.unlocked(state, id, UNLOCK_ALL);
+    list.push({
+      emoji: ok ? m.emoji : '🔒', label: m.name,
+      sub: ok ? (world === id ? 'you are here' : `${Explore.foundCount(state, id)}/8 found`) : `${Explore.XP_NEED[id]} XP`,
+      onClick: () => travel(id),
+    });
+  }
+  sheet(`Maps · ${Math.floor(state.wallet.xp)} XP`, list);
 }
 
-// ---------- talking (voice repeat) ----------
-async function toggleTalk() {
-  if (voice.isOn()) { stopTalk(); return; }
-  actions.cancel();
-  actions.pause(true);
-  try {
-    await voice.start();
-  } catch (e) {
-    actions.pause(false);
-    ui.toast('Microphone unavailable. Allow mic access for this site and try again.');
-    return;
-  }
-  $('micDot').classList.remove('hidden');
-  $('talkBtn').classList.add('on');
-  creature.lookAt(api.camera.position);
-  poses.setListening(true);
-  ui.toast('Say something! 🎤 Nothing is recorded or sent anywhere.');
+// ---------- wardrobe ----------
+function openWardrobe() {
+  const w = state.creature.wardrobe;
+  const list = [{ emoji: '✨', label: 'Design new', sub: 'create an outfit', onClick: () => { closeSheet(); designer.open(); } }];
+  w.saved.forEach((o) => list.push({
+    emoji: '👗', label: o.name, sub: 'wear',
+    onClick: () => { w.current = JSON.parse(JSON.stringify(o.cfg)); outfit.apply(w.current); closeSheet(); persistSoon(); },
+  }));
+  if (w.saved.length) list.push({ emoji: '🗑️', label: 'Remove…', sub: '', onClick: openRemove });
+  sheet(`Wardrobe (${w.saved.length}/${Wardrobe.MAX_SAVED})`, list);
 }
-function stopTalk() {
-  voice.stop();
-  poses.setListening(false);
-  poses.setTalk(0);
-  creature.lookAt(null);
-  creature.setExpression('neutral');
-  actions.pause(false);
-  $('micDot').classList.add('hidden');
-  $('talkBtn').classList.remove('on');
+function openRemove() {
+  const w = state.creature.wardrobe;
+  sheet('Remove which outfit?', w.saved.map((o, i) => ({
+    emoji: '🗑️', label: o.name, sub: 'delete',
+    onClick: () => { w.saved.splice(i, 1); persistSoon(); openWardrobe(); },
+  })));
 }
 
 // ---------- photos ----------
@@ -474,7 +573,7 @@ function onPointerDown(e) {
     if (api.pick(e.clientX, e.clientY, [hatch.eggMesh]) || eggHit(e.clientX, e.clientY)) hatch.tap();
     return;
   }
-  if (!walker.isEnabled()) return;
+  if (!walker.isEnabled() || designer.isOpen() || travelling) return;
   if (actions.currentId() === 'sleep') { actions.cancel(); return; }     // tap to wake
   if (state.creature.hatched && creature.root.visible && api.pick(e.clientX, e.clientY, [creature.root])) {
     lp = { x: e.clientX, y: e.clientY, id: e.pointerId, timer: setTimeout(() => { lp = null; pickup(); }, 450) };
@@ -509,7 +608,7 @@ function drop() {
 
 // Short tap: pat the head, tickle the tummy, or poke a toy.
 function onTap(x, y) {
-  if (!state?.creature.hatched || !creature.root.visible || held || !walker.isEnabled()) return;
+  if (!state?.creature.hatched || !creature.root.visible || held || !walker.isEnabled() || designer.isOpen() || travelling) return;
   if (api.pick(x, y, [creature.root])) {
     creature.headWorld(tmp);
     tmp.project(api.camera);
@@ -525,7 +624,8 @@ function onTap(x, y) {
   }
   const hit = api.pickHit(x, y, toys.targets());
   if (hit) toys.poke(hit.object);
-    }
+}
+
 // Generous screen-space hit test around the egg.
 const p0 = new THREE.Vector3(), p1 = new THREE.Vector3();
 function eggHit(x, y) {
