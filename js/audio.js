@@ -171,3 +171,16 @@ document.addEventListener('visibilitychange', () => {
   if (!ctx) return;
   if (document.hidden) ctx.suspend(); else ctx.resume();
 });
+// ---- Chunk 4 additions ----
+Object.assign(sfx, {
+  chomp()  { noise({ dur: 0.08, vol: 0.35, freq: 700, q: 1.2 }); tone({ f: 160, to: 90, dur: 0.1, vol: 0.2 }); },
+  yum()    { tone({ f: 520, to: 780, dur: 0.15, vol: 0.2 }); tone({ f: 780, to: 1040, dur: 0.2, vol: 0.2, delay: 0.14 }); },
+  yuck()   { tone({ f: 420, to: 140, dur: 0.35, type: 'sawtooth', vol: 0.12 }); },
+  splash() { noise({ dur: 0.5, vol: 0.35, freq: 1500, q: 0.4 }); },
+  bubble() { const f = 500 + Math.random() * 500; tone({ f, to: f * 1.8, dur: 0.08, vol: 0.12 }); },
+  zzz()    { tone({ f: 130, to: 100, dur: 0.9, vol: 0.14 }); },
+  click()  { noise({ dur: 0.05, vol: 0.4, freq: 3000, q: 1 }); tone({ f: 1800, to: 900, dur: 0.06, vol: 0.12 }); },
+  kick()   { tone({ f: 240, to: 120, dur: 0.1, vol: 0.2 }); },
+});
+
+export function getAudio() { return ctx ? { ctx, out: master } : null; }
