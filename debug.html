@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VALE debug</title>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<style>
+  body { background:#14102b; color:#f4f1ff; font:14px/1.5 monospace; padding:14px; white-space:pre-wrap; }
+  .ok { color:#7dffb0; } .bad { color:#ff8a8a; }
+  canvas { width:100%; height:320px; border:1px solid #554; margin-top:12px; display:block; }
+</style>
+</head>
+<body>
+<div id="out">Running checks…</div>
+<canvas id="c"></canvas>
+
+<script type="module">
+const out = document.getElementById('out');
+const lines = [];
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const log = (cls, msg) => { lines.push(`<span class="${cls}">${esc(msg)}</span>`); out.innerHTML = lines.join('\n'); };
+
+// 1. Do all files exist, and do they look complete and current?
+const files = [
+  ['index.html', '</html>'],
+  ['style.css', 'continueBtn'],
+  ['js/storage.js', 'wipe'],
+  ['js/sim/core.js', 'touchCreature'],
+  ['js/audio.js', 'visibilitychange'],
+  ['js/render/scene.js', 'onFrame: (fn) => updaters.push(fn)'],
+  ['js/render/particles.js', 'return { burst, mote, update }'],
+  ['js/render/creature.js', 'headWorld(out)'],
+  ['js/render/hatch.js', 'getPhase: () => phase'],
+  ['js/main.js', 'boot();'],
+];
+log('ok', '--- FILE CHECK ---');
+for (const [f, marker] of files) {
+  try {
+    const r = await fetch(f + '?nocache=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) { log('bad', `✗ ${f}: HTTP ${r.status} (missing, or wrong name/folder)`); continue; }
+    const t = await r.text();
+    const good = t.includes(marker);
+    log(good ? 'ok' : 'bad', `${good ? '✓' : '✗'} ${f} (${t.length} chars)${good ? '' : '  <- old version or cut off'}`);
+  } catch (e) { log('bad', `✗ ${f}: ${e.message}`); }
+}
+
+// 2. Does each module load without errors?
+log('ok', '\n--- MODULE CHECK ---');
+const mods = {};
+for (const f of ['js/storage.js', 'js/sim/core.js', 'js/audio.js', 'js/render/scene.js',
+                 'js/render/particles.js', 'js/render/creature.js', 'js/render/hatch.js']) {
+  try { mods[f] = await import('./' + f + '?v=' + Date.now()); log('ok', `✓ loads: ${f}`); }
+  catch (e) { log('bad', `✗ ERROR in ${f}: ${e.message}`); }
+}
+
+// 3. Build the egg scene for real
+log('ok', '\n--- SCENE TEST ---');
+const step = (name, fn) => {
+  try { const r = fn(); log('ok', '✓ ' + name); return r; }
+  catch (e) { log('bad', `✗ ${name}: ${e.message}`); return null; }
+};
+const canvas = document.getElementById('c');
+const S = mods['js/render/scene.js'], P = mods['js/render/particles.js'];
+const C = mods['js/render/creature.js'], H = mods['js/render/hatch.js'];
+if (S && P && C && H) {
+  const api = step('create 3D scene', () => S.createScene(canvas));
+  const particles = api && step('particles', () => P.createParticles(api.scene));
+  const creature = api && step('creature', () => { const c = C.createCreature(); c.root.visible = false; api.scene.add(c.root); return c; });
+  const hatch = creature && step('egg + hatch controller', () => H.createHatch({
+    scene: api.scene, api, creature, particles,
+    callbacks: { caption() {}, flash() {}, onHatched() {}, onRevealReady() {} },
+  }));
+  if (hatch) {
+    step('start cinematic', () => hatch.start());
+    step('run 30 frames', () => {
+      for (let i = 0; i < 30; i++) {
+        creature.update(0.016, i * 0.016);
+        hatch.update(0.016, i * 0.016);
+        particles.update(0.016);
+      }
+    });
+    api.onFrame((dt, t) => { creature.update(dt, t); hatch.update(dt, t); particles.update(dt); });
+    log('ok', `egg visible: ${hatch.eggMesh.visible}, phase: ${hatch.getPhase()}`);
+    log('ok', '\nIf you see the egg in the box below, the game code is fine.');
+  }
+} else {
+  log('bad', 'Skipped: fix the module errors above first.');
+}
+</script>
+</body>
+</html>
