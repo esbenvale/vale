@@ -43,12 +43,11 @@ window.addEventListener('error', (e) => showError(e.message || 'error'));
 window.addEventListener('unhandledrejection', (e) => showError(e.reason?.message || 'promise error'));
 
 // ---------- UI helpers (used by actions.js and designer.js) ----------
+
 const ui = {
   mic: $('micDot'),
   talkBtn: $('talkBtn'),
-  toast(msg) {
-    // existing code
-    const ui = {
+
   toast(msg) {
     const t = $('toast');
     t.textContent = msg;
@@ -56,18 +55,31 @@ const ui = {
     clearTimeout(ui._t);
     ui._t = setTimeout(() => t.classList.remove('show'), 2600);
   },
-  // existing properties
-        bubble(emoji) {
+
+  bubble(emoji) {
     bubbleEmoji = emoji;
     const b = $('bubble');
-    if (!emoji) { b.classList.add('hidden'); return; }
+    if (!emoji) {
+      b.classList.add('hidden');
+      return;
+    }
     b.textContent = emoji;
     b.classList.remove('hidden');
   },
-  dim(on) { $('dim').classList.toggle('on', on); },
-  refresh() { updateNeeds(); },
-  error(msg) { showError(msg); },
+
+  dim(on) {
+    $('dim').classList.toggle('on', on);
+  },
+
+  refresh() {
+    updateNeeds();
+  },
+
+  error(msg) {
+    showError(msg);
+  },
 };
+
 
 const NEEDS = [['hunger', '🍎'], ['energy', '⚡'], ['hygiene', '🫧'], ['mood', '😊'], ['recreation', '🎾'], ['wellbeing', '💗']];
 function buildNeeds() {
