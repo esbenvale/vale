@@ -6,26 +6,27 @@ import { createScene } from './render/scene.js';
 import { createCreature } from './render/creature.js';
 import { createParticles } from './render/particles.js';
 import { createHatch, BABY_SCALE } from './render/hatch.js';
+import { buildHome } from './world/home.js';
+import { createInput } from './input.js';
+import { createWalker } from './world/walker.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'save';
-let state = null, api, creature, particles, hatch;
+let state = null, api, creature, particles, hatch, home, input, walker;
 let activeParent = 'p1';
 let canContinueEarly = false;
 let saveTimer = null;
 const tmp = new THREE.Vector3();
 
-// ---- Temporary debug line (we remove it once taps are confirmed) ----
-let hudBase = '', lastErr = '', taps = 0, hits = 0, hudT = 0;
-function setHud(t) { hudBase = t; }
-function refreshHud() {
-  if (!hatch) return;
-  $('hudText').textContent =
-    `${hudBase}  ·  [debug] phase ${hatch.getPhase()} · touches ${taps} · egg hits ${hits}` +
-    (lastErr ? ` · ERR ${lastErr}` : '');
+// Top text line (errors, if any, are appended so problems are visible).
+let hudBase = '', lastErr = '';
+function showHud() {
+  $('hudText').textContent = hudBase + (lastErr ? `  ·  ERR ${lastErr}` : '');
 }
-window.addEventListener('error', (e) => { lastErr = e.message || 'error'; });
-window.addEventListener('unhandledrejection', (e) => { lastErr = e.reason?.message || 'promise error'; });
+function setHud(t) { hudBase = t; showHud(); }
+function showError(msg) { lastErr = msg; $('hud').classList.remove('hidden'); showHud(); }
+window.addEventListener('error', (e) => showError(e.message || 'error'));
+window.addEventListener('unhandledrejection', (e) => showError(e.reason?.message || 'promise error'));
 
 const callbacks = {
   caption(text) {
@@ -60,26 +61,33 @@ async function boot() {
   if (state) Sim.migrate(state);
 
   api = createScene($('game'));
+  home = buildHome(api.scene);
   particles = createParticles(api.scene);
   creature = createCreature();
   creature.onSound = (n) => Snd.sfx[n]?.();
   creature.root.visible = false;
   api.scene.add(creature.root);
   hatch = createHatch({ scene: api.scene, api, creature, particles, callbacks });
+  input = createInput({ joyBase: $('joyBase'), joyKnob: $('joyKnob'), onTap });
+  walker = createWalker({ creature, input, api, world: home });
 
-  let moteT = 0;
+  let moteT = 0, lastRoom = '';
   api.onFrame((dt, t) => {
     creature.update(dt, t);
     hatch.update(dt, t);
+    walker.update(dt);
     particles.update(dt);
+    const cp = creature.root.position;
+    api.follow(cp.x, cp.z);
     moteT -= dt;
     if (moteT < 0) { particles.mote(); moteT = 0.18; }
-    hudT -= dt;
-    if (hudT < 0) { refreshHud(); hudT = 0.3; }
+    if (walker.isEnabled()) {
+      const rm = home.roomAt(cp.x, cp.z);
+      if (rm !== lastRoom) { lastRoom = rm; $('roomLabel').textContent = rm; }
+    }
   });
 
-  // Listen on the whole window so no overlay can swallow taps.
-  window.addEventListener('pointerdown', onPointer);
+  window.addEventListener('pointerdown', onPointer);   // egg taps
   $('muteBtn').textContent = Snd.isMuted() ? '🔇' : '🔊';
   $('muteBtn').addEventListener('click', () => {
     $('muteBtn').textContent = Snd.toggleMute() ? '🔇' : '🔊';
@@ -90,7 +98,7 @@ async function boot() {
   if (!state) {
     $('setup').classList.remove('hidden');
     $('startBtn').addEventListener('click', onStart);
-  } else if (!state.creature.hatched) {
+  } else if (!state.creature.hatched || new URLSearchParams(location.search).has('replay')) {
     Sim.advance(state);
     startCinematic();
   } else {
@@ -107,7 +115,7 @@ async function onStart() {
   const b = $('p2').value.trim();
   if (!a || !b) { alert('Please enter both parent names.'); return; }
   if (a.toLowerCase() === b.toLowerCase()) { alert('Parents need different names.'); return; }
-  try { Snd.unlock(); } catch (e) { lastErr = 'audio: ' + e.message; }
+  try { Snd.unlock(); } catch (e) { showError('audio: ' + e.message); }
   state = Sim.createState([a, b]);
   await persist();
   $('setup').classList.add('hidden');
@@ -136,6 +144,7 @@ function showGreetingBar() {
   $('skipBtn').classList.add('hidden');
   setHud('Say hello to your baby!');
   const bar = $('parentBar');
+  bar.classList.remove('ingame');
   bar.innerHTML = '';
   bar.classList.remove('hidden');
   for (const p of state.household.parents) {
@@ -145,7 +154,7 @@ function showGreetingBar() {
     b.textContent = done() ? `✓ ${p.name}` : `👋 ${p.name}: say hello`;
     if (done()) b.classList.add('done');
     b.addEventListener('click', () => {
-      try { Snd.unlock(); } catch (e) { lastErr = 'audio: ' + e.message; }
+      try { Snd.unlock(); } catch (e) { showError('audio: ' + e.message); }
       creature.lookAt(api.camera.position);
       creature.react('hello');
       creature.headWorld(tmp);
@@ -175,13 +184,17 @@ function enterHome() {
 }
 
 function enterHomeUI() {
-  setHud('Your little one is here. Tap them! (Home arrives next chunk)');
+  setHud('Walk: left side or WASD · Look: right side or mouse drag · Tap your baby!');
+  $('roomLabel').classList.remove('hidden');
   renderWhoBar();
+  walker.enable(true);
+  setTimeout(() => { if (walker.isEnabled()) setHud(''); }, 9000);
 }
 
 // Which parent is playing right now (used to attribute events).
 function renderWhoBar() {
   const bar = $('parentBar');
+  bar.classList.add('ingame');
   bar.innerHTML = '';
   bar.classList.remove('hidden');
   for (const p of state.household.parents) {
@@ -208,28 +221,26 @@ function eggHit(x, y) {
 
 function onPointer(e) {
   if (e.target.closest?.('button, input, label')) return;
-  taps++;
-  try { Snd.unlock(); } catch (err) { lastErr = 'audio: ' + err.message; }
+  try { Snd.unlock(); } catch (err) { showError('audio: ' + err.message); }
   if (!hatch) return;
-
   const phase = hatch.getPhase();
   if (phase === 'intro') {
     setHud('Hold on… the egg wakes in a moment, then tap it.');
     return;
   }
-  if (phase === 'warm') {
-    if (api.pick(e.clientX, e.clientY, [hatch.eggMesh]) || eggHit(e.clientX, e.clientY)) {
-      hits++;
-      hatch.tap();
-    }
-    return;
+  if (phase === 'warm' && (api.pick(e.clientX, e.clientY, [hatch.eggMesh]) || eggHit(e.clientX, e.clientY))) {
+    hatch.tap();
   }
-  if (state?.creature.hatched && creature.root.visible && api.pick(e.clientX, e.clientY, [creature.root])) {
-    creature.react('giggle');
-    creature.headWorld(tmp);
-    particles.burst(tmp.x, tmp.y + 0.3, tmp.z, 10, { speed: 0.8, color: [1, 0.55, 0.75], up: 1.2, gravity: -0.8, life: 1.2 });
-    if (Sim.touchCreature(state, activeParent)) persistSoon();
-  }
+}
+
+// Short taps (from input.js): tap the baby to make it giggle.
+function onTap(x, y) {
+  if (!state?.creature.hatched || !creature.root.visible) return;
+  if (!api.pick(x, y, [creature.root])) return;
+  creature.react('giggle');
+  creature.headWorld(tmp);
+  particles.burst(tmp.x, tmp.y + 0.3, tmp.z, 10, { speed: 0.8, color: [1, 0.55, 0.75], up: 1.2, gravity: -0.8, life: 1.2 });
+  if (Sim.touchCreature(state, activeParent)) persistSoon();
 }
 
 function persistSoon() {
