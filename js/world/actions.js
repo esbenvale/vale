@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import * as Care from '../sim/care.js';
+import { recordEvent } from '../sim/core.js';
 import { sfx } from '../audio.js';
 import { SPOTS, WANDER } from './nav.js';
 
 const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
-const COOL = { wander: 0, sit: 15, greet: 40, ball: 30, tv: 60, askFood: 45, askBath: 60, sleepAuto: 90 };
+const COOL = { wander: 0, sit: 15, greet: 40, toy: 30, tv: 60, askFood: 45, askBath: 60, sleepAuto: 90 };
 
-export function createActions({ creature, poses, walker, nav, particles, ball, api, getState, getParent, ui }) {
+export function createActions({ creature, poses, walker, nav, particles, toys, api, getState, getParent, ui }) {
   let task = null, idleT = 0, last = [], paused = false, active = false;
   const cool = {};
   const look = new THREE.Vector3(), tmp = new THREE.Vector3();
@@ -29,7 +30,7 @@ export function createActions({ creature, poses, walker, nav, particles, ball, a
   // ---------- task runner ----------
   function begin(id, steps, o = {}) {
     cancel();
-    task = { id, steps, i: 0, auto: !!o.auto, onEnd: o.onEnd, onCancel: o.onCancel };
+    task = { id, steps, i: 0, age: 0, auto: !!o.auto, onEnd: o.onEnd, onCancel: o.onCancel };
     ui.bubble(null);
   }
   function cancel() {
@@ -37,8 +38,7 @@ export function createActions({ creature, poses, walker, nav, particles, ball, a
     const t = task;
     task = null;
     walker.clearAuto();
-    t.onCancel?.();
-    t.onEnd?.(false);
+    try { t.onCancel?.(); t.onEnd?.(false); } catch (e) { ui.error?.('cancel: ' + (e.message || e)); }
     idleT = 0;
   }
   function finish() {
@@ -51,10 +51,13 @@ export function createActions({ creature, poses, walker, nav, particles, ball, a
 
   function stepTask(dt) {
     if (walker.manualActive()) { cancel(); return; }      // the player takes over
+    task.age += dt;
+    if (task.age > 45) { ui.error?.('watchdog: ' + task.id + ' timed out'); cancel(); return; }
     const s = task.steps[task.i];
     if (!s) { finish(); return; }
     if (!s.begun) {
       s.begun = true;
+      s.el = 0;
       if (s.goto) {
         const p = walker.getPos();
         s.wp = nav.path(p.x, p.z, s.goto.x, s.goto.z);
@@ -62,14 +65,22 @@ export function createActions({ creature, poses, walker, nav, particles, ball, a
         walker.setAuto(s.wp[0].x, s.wp[0].z, s.run);
       } else if (s.call) {
         s.call();
-        task && task.i++;
+        if (task) task.i++;
         return;
       } else {
         s.t = 0;
         s.enter?.();
       }
     }
+    s.el += dt;
     if (s.goto) {
+      if (s.el > 14) {                                     // stuck: hop to the end of the route
+        const end = s.wp[s.wp.length - 1];
+        ui.error?.('watchdog: ' + task.id + ' step ' + task.i + ' (teleported)');
+        walker.place(end.x, end.z, { y: 0 });
+        task.i++;
+        return;
+      }
       if (walker.autoDone()) {
         s.wi++;
         if (s.wi >= s.wp.length) task.i++;
@@ -89,23 +100,24 @@ export function createActions({ creature, poses, walker, nav, particles, ball, a
     const cleanup = () => { poses.setChewing(false); poses.setFood(null); };
     begin('feed', [
       goto(...SPOTS.fridge),
-      call(() => { walker.faceCamera(); sfx.pop(); poses.setFood(f.color, 1); }),
+      call(() => { walker.faceCamera(); sfx.pop?.(); poses.setFood(f.color, 1); }),
       wait(2.6, {
         enter() { poses.setChewing(true); this.bite = -1; },
         tick(dt, k) {
           const b = Math.floor(k * 3);
-          if (b !== this.bite) { this.bite = b; sfx.chomp(); }
+          if (b !== this.bite) { this.bite = b; sfx.chomp?.(); }
           poses.setFood(f.color, Math.max(0.1, 1 - k * 0.9));
         },
         exit: cleanup,
       }),
       call(() => {
+        cleanup();
         const r = Care.feed(getState(), foodId, getParent());
         ui.refresh();
         const bonus = r.stars ? ` · +${r.stars}⭐` : '';
-        if (r.outcome === 'liked') { creature.react('giggle'); sfx.yum(); hearts(14); ui.toast(`Yum! ${f.emoji} loved it${bonus}`); }
-        else if (r.outcome === 'disliked') { creature.setExpression('sad', 2.2); sfx.yuck(); ui.toast(`Yuck… ${f.emoji} not a fan${bonus}`); }
-        else { creature.setExpression('happy', 1.5); sfx.yum(); ui.toast(`${f.emoji} Tasty!${bonus}`); }
+        if (r.outcome === 'liked') { creature.react('giggle'); sfx.yum?.(); hearts(14); ui.toast(`Yum! ${f.emoji} loved it${bonus}`); }
+        else if (r.outcome === 'disliked') { creature.setExpression('sad', 2.2); sfx.yuck?.(); ui.toast(`Yuck… ${f.emoji} not a fan${bonus}`); }
+        else { creature.setExpression('happy', 1.5); sfx.yum?.(); ui.toast(`${f.emoji} Tasty!${bonus}`); }
       }),
     ], { onCancel: cleanup });
   }
@@ -117,14 +129,14 @@ export function createActions({ creature, poses, walker, nav, particles, ball, a
     const out = () => { if (!placed) return; placed = false; leaveSpot(SPOTS.tub[0], SPOTS.tub[1]); };
     begin('bath', [
       goto(...SPOTS.tub),
-      call(() => { walker.place(T[0], T[1], { y: 0.28 }); walker.faceCamera(); poses.setPose('sit'); placed = true; sfx.splash(); }),
+      call(() => { walker.place(T[0], T[1], { y: 0.28 }); walker.faceCamera(); poses.setPose('sit'); placed = true; sfx.splash?.(); }),
       wait(6.5, {
         tick(dt) {
           this.b = (this.b || 0) - dt;
           if (this.b <= 0) {
             this.b = 0.45;
             particles.burst(T[0], 0.75, T[1], 6, { speed: 0.5, color: [0.7, 0.9, 1], up: 0.8, gravity: -0.3, life: 1.6 });
-            sfx.bubble();
+            sfx.bubble?.();
           }
         },
       }),
@@ -168,7 +180,7 @@ export function createActions({ creature, poses, walker, nav, particles, ball, a
           this.z = (this.z || 0) - dt;
           if (this.z <= 0) {
             this.z = 2.2;
-            sfx.zzz();
+            sfx.zzz?.();
             particles.burst(B[0], 1.4, B[1] - 0.6, 3, { speed: 0.2, color: [0.7, 0.8, 1], up: 0.6, gravity: 0, life: 2 });
           }
         },
@@ -177,22 +189,48 @@ export function createActions({ creature, poses, walker, nav, particles, ball, a
     ], { auto, onCancel: () => wake(false) });
   }
 
+  // ---------- toys ----------
+  function likeToy(st, kind) {
+    const key = 'toy:' + kind, now = Date.now();
+    const p = (st.creature.prefs.activity[key] ??= { score: 0, count: 0, last: now });
+    p.score = Care.prefWeight(st, key, now);
+    p.score += (1 - p.score) * 0.25;
+    p.count++;
+    p.last = now;
+  }
+  function chooseToy(st) {
+    const list = toys.all().filter((o) => !o.k.tub);
+    if (!list.length) return null;
+    const w = list.map((o) => 1 + 3 * Care.prefWeight(st, 'toy:' + o.kind) + (o.k.roll ? 0.6 : 0));
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; }
+    return list[0];
+  }
+  function topToyPref(st) {
+    let m = 0;
+    for (const o of toys.all()) m = Math.max(m, Care.prefWeight(st, 'toy:' + o.kind));
+    return m;
+  }
+
   function play(auto = false) {
     const st = getState(), r0 = st.creature.needs.recreation;
-    const b = ball.pos;
-    if (!(b.x > 3 && b.x < 10 && b.z > -18 && b.z < -12)) ball.reset();
+    const target = chooseToy(st);
+    if (!target) { if (!auto) ui.toast('No toys here yet'); return; }
+    const kind = target.kind;
     begin('play', [
-      goto(ball.pos.x, ball.pos.z),
+      goto(target.p.x, target.p.z),
       wait(10, {
-        tick() {
-          const p = walker.getPos(), q = ball.pos;
+        tick() {                      // run through the toy so it gets kicked
+          const p = walker.getPos(), q = target.p;
           const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1;
-          walker.setAuto(q.x + (dx / d) * 0.7, q.z + (dz / d) * 0.7, false, 0.1);   // run through the ball = kick
+          walker.setAuto(q.x + (dx / d) * 0.5, q.z + (dz / d) * 0.5, false, 0.1);
         },
         exit() { walker.clearAuto(); },
       }),
       call(() => {
         const r = Care.playDone(getState(), getParent(), !auto, r0);
+        likeToy(getState(), kind);
+        recordEvent(getState(), { type: 'play-toy', parent: auto ? null : getParent(), object: kind, outcome: 'positive' });
         ui.refresh(); creature.react('giggle'); hearts(8);
         if (!auto) ui.toast(`That was fun! 🎾${r.stars ? ` · +${r.stars}⭐` : ''}`);
       }),
@@ -241,7 +279,6 @@ export function createActions({ creature, poses, walker, nav, particles, ball, a
     ], { auto: true, onCancel: () => creature.lookAt(null) });
   }
 
-  // The baby asks for something with a thought bubble (it never starves or complains).
   function ask(spot, emoji) {
     const done = () => { ui.bubble(null); creature.lookAt(null); };
     begin('ask', [
@@ -264,7 +301,7 @@ export function createActions({ creature, poses, walker, nav, particles, ball, a
     add('wander', 1.0, wander);
     add('sit', 0.5, sitLook);
     add('greet', 0.7, greetPlayer);
-    add('ball', 0.5 + (100 - n.recreation) / 40 + 1.5 * Care.prefWeight(st, 'ball'), () => play(true));
+    add('toy', 0.5 + (100 - n.recreation) / 40 + 1.5 * topToyPref(st), () => play(true));
     add('tv', 0.35 + (100 - n.recreation) / 80 + 1.2 * Care.prefWeight(st, 'tv'), watchTv);
     if (n.energy < 28) add('sleepAuto', 6, () => sleep(true));
     if (n.hunger < 45) add('askFood', 3, () => ask('fridge', '🍎'));
@@ -284,10 +321,18 @@ export function createActions({ creature, poses, walker, nav, particles, ball, a
 
   function update(dt) {
     if (!active) return;
-    if (task) { stepTask(dt); return; }
-    if (paused || walker.isFrozen() || walker.manualActive()) { idleT = 0; return; }
-    idleT += dt;
-    if (idleT >= 6) { idleT = 0; chooseAuto(); }
+    try {
+      if (task) { stepTask(dt); return; }
+      if (paused || walker.isFrozen() || walker.manualActive()) { idleT = 0; return; }
+      idleT += dt;
+      if (idleT >= 6) { idleT = 0; chooseAuto(); }
+    } catch (e) {
+      // Never let one failing step freeze the baby: reset everything.
+      ui.error?.('action: ' + (e.message || e));
+      task = null;
+      try { walker.clearAuto(); poses.setPose(null); poses.setChewing(false); poses.setFood(null); ui.dim(false); ui.bubble(null); } catch (_) { /* ignore */ }
+      idleT = 0;
+    }
   }
 
   return {
