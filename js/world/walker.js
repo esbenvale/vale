@@ -7,8 +7,7 @@ export function createWalker({ creature, input, api, world }) {
   const pos = new THREE.Vector3(0, 0, 1.1);
   const camPos = new THREE.Vector3(), lookAtV = new THREE.Vector3();
   const cam = { yaw: 0, pitch: 0.42, dist: 4.8 };
-  let heading = 0, enabled = false, frozen = false, yOff = 0, manual = false, speedNow = 0;
-  let focus = false, snapNext = false;
+  let heading = 0, enabled = false, frozen = false, yOff = 0, manual = false, speedNow = 0, focus = false;
   const auto = { on: false, x: 0, z: 0, run: false, tol: 0.3, state: 'idle', chk: 0, lastD: 0 };
 
   function enable(v) {
@@ -20,7 +19,6 @@ export function createWalker({ creature, input, api, world }) {
       creature.lookAt(null);
     } else creature.setMove(0, false);
   }
-
   function setAuto(x, z, run = false, tol = 0.3) {
     auto.on = true; auto.x = x; auto.z = z; auto.run = run; auto.tol = tol;
     auto.state = 'moving'; auto.chk = 0;
@@ -31,7 +29,6 @@ export function createWalker({ creature, input, api, world }) {
     if (auto.state === 'arrived') { auto.state = 'idle'; return true; }
     return false;
   }
-
   function place(x, z, o = {}) {
     pos.x = x; pos.z = z;
     if (o.heading != null) heading = o.heading;
@@ -40,12 +37,10 @@ export function createWalker({ creature, input, api, world }) {
     creature.root.position.set(x, yOff, z);
     creature.root.rotation.y = heading;
   }
-
   function faceCamera() {
     heading = Math.atan2(api.camera.position.x - pos.x, api.camera.position.z - pos.z);
     creature.root.rotation.y = heading;
   }
-
   function freeze(v) {
     frozen = v;
     if (v) { clearAuto(); creature.setMove(0, false); }
@@ -107,24 +102,16 @@ export function createWalker({ creature, input, api, world }) {
     creature.root.position.set(pos.x, yOff, pos.z);
     creature.root.rotation.y = heading;
 
-    // Third-person follow camera (closer + higher framing in wardrobe focus)
-    const dist = focus ? 3.3 : cam.dist;
-    const pitch = focus ? 0.26 : cam.pitch;
-    const cp = Math.cos(pitch);
-    lookAtV.set(pos.x, focus ? 0.1 : 0.65 + yOff * 0.5, pos.z);
-    camPos.set(
-      pos.x + Math.sin(cam.yaw) * cp * dist,
-      0.65 + Math.sin(pitch) * dist,
-      pos.z + Math.cos(cam.yaw) * cp * dist
-    );
-    api.goTo(camPos, lookAtV, 9, snapNext);
-    snapNext = false;
+    // Follow camera (closer, and aimed lower so the baby sits above the wardrobe panel)
+    const dist = focus ? 3.3 : cam.dist, pitch = focus ? 0.26 : cam.pitch, cp = Math.cos(pitch);
+    lookAtV.set(pos.x, focus ? -0.45 : 0.65 + yOff * 0.5, pos.z);
+    camPos.set(pos.x + Math.sin(cam.yaw) * cp * dist, 0.65 + Math.sin(pitch) * dist, pos.z + Math.cos(cam.yaw) * cp * dist);
+    api.goTo(camPos, lookAtV, 9);
   }
 
   return {
     enable, update, setAuto, clearAuto, autoDone, place, faceCamera, freeze,
     setFocus(v) { focus = v; },
-    snap() { snapNext = true; },
     manualActive: () => manual,
     isFrozen: () => frozen,
     isEnabled: () => enabled,
