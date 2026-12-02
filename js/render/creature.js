@@ -242,14 +242,15 @@ export function createCreature() {
     tail.rotation.y = Math.sin(t * (S.expr === 'happy' || S.moveK > 0.5 ? 10 : 2.5)) * 0.5;
   }
 
-  Object.assign(api, {
+    Object.assign(api, {
     update,
     react,
     setExpression,
     lookAt(v) { S.look = v; },          // pass a Vector3 (kept by reference) or null
     setEyesOpen(v, snap = false) { S.eyesTarget = v; if (snap) S.eyes = v; },
     setMove(speed, run) { S.speed = speed; S.run = run; S.moveTarget = speed > 0.05 ? 1 : 0; },
-        parts: { rig, head, smile, mouthO, bodyMat, footMat, footL, footR, armL, armR, earL, earR, eyeL, eyeR },
+    headWorld(out) { return head.getWorldPosition(out); },
+    parts: { rig, head, smile, mouthO, bodyMat, footMat, footL, footR, armL, armR, earL, earR, eyeL, eyeR },
   });
   return api;
 }
