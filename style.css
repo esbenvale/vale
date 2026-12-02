@@ -18,3 +18,23 @@ button { width:100%; margin-top:10px; padding:14px; font-size:1.05rem; font-weig
 .note { font-size:.75rem; opacity:.6; text-align:center; margin:12px 0 0; }
 #hud { position:fixed; left:0; right:0; top:env(safe-area-inset-top,0); padding:10px 14px;
   text-align:center; font-size:.9rem; pointer-events:none; text-shadow:0 1px 4px #000; }
+/* ---- Chunk 2 ---- */
+#caption { position:fixed; left:0; right:0; bottom:30%; text-align:center; padding:0 24px;
+  font-size:1.25rem; font-weight:600; text-shadow:0 2px 8px #000; opacity:0;
+  transition:opacity .5s; pointer-events:none; }
+#caption.show { opacity:1; }
+#flash { position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none;
+  transition:opacity 1.2s ease-out; }
+#flash.on { opacity:1; transition:none; }
+.chip { position:fixed; top:calc(env(safe-area-inset-top,0px) + 10px); width:auto; margin:0;
+  padding:8px 14px; font-size:.85rem; border-radius:999px;
+  background:rgba(34,27,74,.8); color:var(--ink); }
+#skipBtn { right:12px; }
+#muteBtn { left:12px; }
+#bottom { position:fixed; left:0; right:0; bottom:0; display:flex; flex-direction:column;
+  gap:10px; padding:12px 16px calc(env(safe-area-inset-bottom,0px) + 16px); }
+#parentBar { display:flex; gap:10px; }
+.pill { flex:1; width:auto; margin:0; padding:12px 8px; font-size:.95rem; border-radius:999px;
+  background:#2f2763; color:var(--ink); }
+.pill.done, .pill.active { background:var(--accent); color:#2a1a00; }
+#continueBtn { margin:0; }
