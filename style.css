@@ -38,3 +38,17 @@ button { width:100%; margin-top:10px; padding:14px; font-size:1.05rem; font-weig
   background:#2f2763; color:var(--ink); }
 .pill.done, .pill.active { background:var(--accent); color:#2a1a00; }
 #continueBtn { margin:0; }
+/* ---- Chunk 3 ---- */
+#joyBase { position:fixed; width:120px; height:120px; margin:-60px 0 0 -60px;
+  border-radius:50%; background:rgba(255,255,255,.12);
+  border:2px solid rgba(255,255,255,.3); pointer-events:none; }
+#joyKnob { position:absolute; left:50%; top:50%; width:52px; height:52px;
+  margin:-26px 0 0 -26px; border-radius:50%; background:rgba(255,184,77,.85); }
+#roomLabel { position:fixed; left:0; right:0; top:calc(env(safe-area-inset-top,0px) + 44px);
+  text-align:center; font-weight:700; letter-spacing:.08em; text-shadow:0 2px 6px #000;
+  pointer-events:none; opacity:.9; }
+#bottom { pointer-events:none; }
+#bottom > * { pointer-events:auto; }
+#parentBar.ingame { position:fixed; right:12px; top:calc(env(safe-area-inset-top,0px) + 56px);
+  flex-direction:column; gap:6px; }
+#parentBar.ingame .pill { flex:none; padding:8px 14px; font-size:.8rem; opacity:.9; }
