@@ -8,6 +8,7 @@ export function createWalker({ creature, input, api, world }) {
   const camPos = new THREE.Vector3(), lookAtV = new THREE.Vector3();
   const cam = { yaw: 0, pitch: 0.42, dist: 4.8 };
   let heading = 0, enabled = false, frozen = false, yOff = 0, manual = false, speedNow = 0;
+  let focus = false, snapNext = false;
   const auto = { on: false, x: 0, z: 0, run: false, tol: 0.3, state: 'idle', chk: 0, lastD: 0 };
 
   function enable(v) {
@@ -17,9 +18,7 @@ export function createWalker({ creature, input, api, world }) {
       pos.set(creature.root.position.x, 0, creature.root.position.z);
       heading = creature.root.rotation.y;
       creature.lookAt(null);
-    } else {
-      creature.setMove(0, false);
-    }
+    } else creature.setMove(0, false);
   }
 
   function setAuto(x, z, run = false, tol = 0.3) {
@@ -94,7 +93,6 @@ export function createWalker({ creature, input, api, world }) {
         pos.z += (dz0 / d) * step;
         world.resolve(pos, RADIUS);
         moved = Math.hypot(pos.x - bx, pos.z - bz) / Math.max(dt, 1e-4);
-        // Stuck rescue: no progress for ~1.2s -> hop to the waypoint.
         auto.chk += dt;
         if (auto.chk >= 1.2) {
           const nd = Math.hypot(auto.x - pos.x, auto.z - pos.z);
@@ -109,19 +107,24 @@ export function createWalker({ creature, input, api, world }) {
     creature.root.position.set(pos.x, yOff, pos.z);
     creature.root.rotation.y = heading;
 
-    // Third-person follow camera
-    const cp = Math.cos(cam.pitch);
-    lookAtV.set(pos.x, 0.65 + yOff * 0.5, pos.z);
+    // Third-person follow camera (closer + higher framing in wardrobe focus)
+    const dist = focus ? 3.3 : cam.dist;
+    const pitch = focus ? 0.26 : cam.pitch;
+    const cp = Math.cos(pitch);
+    lookAtV.set(pos.x, focus ? 0.1 : 0.65 + yOff * 0.5, pos.z);
     camPos.set(
-      pos.x + Math.sin(cam.yaw) * cp * cam.dist,
-      0.65 + Math.sin(cam.pitch) * cam.dist,
-      pos.z + Math.cos(cam.yaw) * cp * cam.dist
+      pos.x + Math.sin(cam.yaw) * cp * dist,
+      0.65 + Math.sin(pitch) * dist,
+      pos.z + Math.cos(cam.yaw) * cp * dist
     );
-    api.goTo(camPos, lookAtV, 9);
+    api.goTo(camPos, lookAtV, 9, snapNext);
+    snapNext = false;
   }
 
   return {
     enable, update, setAuto, clearAuto, autoDone, place, faceCamera, freeze,
+    setFocus(v) { focus = v; },
+    snap() { snapNext = true; },
     manualActive: () => manual,
     isFrozen: () => frozen,
     isEnabled: () => enabled,
