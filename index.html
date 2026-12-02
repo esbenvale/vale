@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14102b">
+<title>VALE</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="setup" class="overlay hidden">
+  <div class="card">
+    <h1>VALE</h1>
+    <p class="sub">Two parents. One egg. One shared life.</p>
+    <label>Parent 1 name <input id="p1" maxlength="20" placeholder="e.g. Aarav"></label>
+    <label>Parent 2 name <input id="p2" maxlength="20" placeholder="e.g. Diya"></label>
+    <button id="startBtn">Begin</button>
+    <p class="note">Saved on this device for now. Cloud sync arrives in Phase 3.</p>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <span id="hudText"></span>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
