@@ -98,3 +98,26 @@ button { width:100%; margin-top:10px; padding:14px; font-size:1.05rem; font-weig
 #photoView a, #photoView button { width:auto; margin:0; padding:12px 18px; border-radius:12px;
   background:var(--accent); color:#2a1a00; font-weight:700; text-decoration:none; font-size:1rem; }
 #talkBtn { display: none; }
+/* ---- Chunk 5 ---- */
+#fade { position:fixed; inset:0; background:#000; opacity:0; pointer-events:none; transition:opacity .4s; }
+#fade.on { opacity:1; pointer-events:auto; }
+#hot { position:fixed; left:50%; transform:translateX(-50%);
+  bottom:calc(env(safe-area-inset-bottom,0px) + 84px); width:auto; margin:0; padding:10px 18px;
+  border-radius:999px; background:var(--accent); color:#2a1a00; font-weight:700; }
+#designer { position:fixed; left:0; right:0; bottom:0; height:46%; background:rgba(34,27,74,.97);
+  border-radius:18px 18px 0 0; display:flex; flex-direction:column;
+  padding:10px 10px calc(env(safe-area-inset-bottom,0px) + 10px); }
+.dHead { display:flex; justify-content:space-between; font-weight:700; margin-bottom:6px; font-size:.9rem; }
+#dBody { flex:1; overflow-y:auto; touch-action:pan-y; }
+.drow { margin-bottom:8px; }
+.dtitle { font-size:.72rem; opacity:.75; margin-bottom:3px; }
+.dchips { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; touch-action:pan-x; }
+.dchip { flex:none; width:auto; margin:0; padding:6px 10px; border-radius:12px; background:#2f2763;
+  color:var(--ink); font-size:1.2rem; line-height:1.1; }
+.dchip small { display:block; font-size:.58rem; }
+.dchip.sel { background:var(--accent); color:#2a1a00; }
+.dsw { flex:none; width:32px; height:32px; margin:0; padding:0; border-radius:50%; border:3px solid transparent; }
+.dsw.sel { border-color:#fff; }
+.dBtns { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.dBtns input { flex:1 1 100%; margin:0; padding:10px; font-size:.9rem; }
+.dBtns button { flex:1; width:auto; margin:0; padding:10px 8px; font-size:.82rem; }
