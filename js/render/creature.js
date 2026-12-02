@@ -102,13 +102,14 @@ export function createCreature() {
   }
   const armL = makeArm(-1), armR = makeArm(1);
 
-  // Feet
-  for (const side of [-1, 1]) {
+  // Feet (animated for walking)
+  const [footL, footR] = [-1, 1].map((side) => {
     const f = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), footMat);
     f.position.set(side * 0.17, 0.06, 0.08);
     f.scale.set(1, 0.6, 1.3);
     rig.add(f);
-  }
+    return f;
+  });
 
   // Tail with a glowing tip
   const tail = new THREE.Group();
@@ -128,6 +129,7 @@ export function createCreature() {
     look: null, expr: 'neutral', exprHold: 0,
     hopT: -1, hopCount: 0, hopH: 0.25,
     waveT: 0, waveK: 0, giggleT: 0, squint: false,
+    moveK: 0, moveTarget: 0, phase: 0, speed: 0, run: false,
   };
   const hw = new THREE.Vector3(), dir = new THREE.Vector3(), q = new THREE.Quaternion();
   const api = { root, onSound: null };
@@ -162,6 +164,19 @@ export function createCreature() {
       }
     }
     rig.position.y = hopY;
+
+    // Walk / run cycle
+    S.moveK = lerp(S.moveK, S.moveTarget, 1 - Math.exp(-10 * dt));
+    S.phase += dt * (5 + S.speed * 2.4);
+    const sn = Math.sin(S.phase), cs = Math.cos(S.phase);
+    const stride = S.run ? 0.2 : 0.14;
+    footL.position.z = 0.08 + sn * stride * S.moveK;
+    footR.position.z = 0.08 - sn * stride * S.moveK;
+    footL.position.y = 0.06 + Math.max(0, cs) * 0.06 * S.moveK;
+    footR.position.y = 0.06 + Math.max(0, -cs) * 0.06 * S.moveK;
+    rig.position.y += Math.abs(sn) * (S.run ? 0.05 : 0.03) * S.moveK;
+    rig.rotation.x = lerp(rig.rotation.x, S.moveK * (S.run ? 0.14 : 0.05), 1 - Math.exp(-8 * dt));
+    rig.rotation.z = sn * 0.04 * S.moveK;
 
     // Expression timer
     if (S.exprHold > 0) {
@@ -221,7 +236,10 @@ export function createCreature() {
     S.waveK = lerp(S.waveK, S.waveT > 0 ? 1 : 0, 1 - Math.exp(-10 * dt));
     armR.rotation.z = 0.25 + S.waveK * (2.2 + Math.sin(t * 16) * 0.3);
     armL.rotation.z = -0.25 - Math.sin(t * 2.2) * 0.03;
-    tail.rotation.y = Math.sin(t * (S.expr === 'happy' ? 10 : 2.5)) * 0.5;
+    const swing = (1 - S.waveK) * S.moveK * (S.run ? 0.9 : 0.55);
+    armL.rotation.x = sn * swing;
+    armR.rotation.x = -sn * swing;
+    tail.rotation.y = Math.sin(t * (S.expr === 'happy' || S.moveK > 0.5 ? 10 : 2.5)) * 0.5;
   }
 
   Object.assign(api, {
@@ -230,6 +248,7 @@ export function createCreature() {
     setExpression,
     lookAt(v) { S.look = v; },          // pass a Vector3 (kept by reference) or null
     setEyesOpen(v, snap = false) { S.eyesTarget = v; if (snap) S.eyes = v; },
+    setMove(speed, run) { S.speed = speed; S.run = run; S.moveTarget = speed > 0.05 ? 1 : 0; },
     headWorld(out) { return head.getWorldPosition(out); },
   });
   return api;
