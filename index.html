@@ -27,17 +27,19 @@
 <div id="hud" class="hidden"><span id="hudText"></span></div>
 <div id="roomLabel" class="hidden"></div>
 <div id="needs" class="hidden"></div>
-<div id="wallet" class="hidden">⭐ <span id="stars">0</span></div>
+<div id="wallet" class="hidden">⭐ <span id="stars">0</span> · 💎 <span id="gems">0</span></div>
 <div id="bubble" class="hidden"></div>
 <div id="caption"></div>
 <div id="flash"></div>
 <div id="dim"></div>
 <div id="camFlash"></div>
+<div id="fade"></div>
 <div id="toast"></div>
 <div id="micDot" class="hidden">● listening</div>
 <div id="joyBase" class="hidden"><div id="joyKnob"></div></div>
 <button id="skipBtn" class="chip hidden">Skip ▸▸</button>
 <button id="muteBtn" class="chip hidden">🔊</button>
+<button id="hot" class="hidden"></button>
 
 <div id="bottom">
   <div id="parentBar" class="hidden"></div>
@@ -49,10 +51,21 @@
   <button data-act="bath"><i>🛁</i><small>Bath</small></button>
   <button data-act="sleep"><i>🛏️</i><small>Sleep</small></button>
   <button data-act="play"><i>🎾</i><small>Play</small></button>
-  <button data-act="talk" id="talkBtn"><i>🎤</i><small>Talk</small></button>
   <button data-act="photo"><i>📷</i><small>Photo</small></button>
-  <button data-act="style"><i>👕</i><small>Style</small></button>
+  <button data-act="style"><i>👗</i><small>Wardrobe</small></button>
   <button data-act="album"><i>🖼️</i><small>Album</small></button>
+  <button data-act="map"><i>🗺️</i><small>Maps</small></button>
+</div>
+
+<div id="designer" class="hidden">
+  <div class="dHead"><span>Design an outfit</span><span id="dCost"></span></div>
+  <div id="dBody"></div>
+  <div class="dBtns">
+    <input id="dName" maxlength="16" placeholder="Outfit name">
+    <button id="dSave">Save & wear</button>
+    <button id="dWear">Just wear</button>
+    <button id="dCancel">Cancel</button>
+  </div>
 </div>
 
 <div id="sheet" class="hidden">
