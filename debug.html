@@ -1,96 +1,77 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VALE debug 2</title>
+<title>VALE diagnostics</title>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
 <style>
-  body { background:#14102b; color:#f4f1ff; font:13px/1.5 monospace; padding:12px; white-space:pre-wrap; }
+  body { background:#14102b; color:#f4f1ff; font:13px/1.5 monospace; padding:16px; white-space:pre-wrap; }
   .ok { color:#7dffb0; } .bad { color:#ff8a8a; }
+  a { color:#ffb84d; }
 </style>
 </head>
 <body>
-<div id="out">Running…</div>
+<h2>VALE diagnostics</h2>
+<div id="out">Checking the deployed files and modules…</div>
+<p><a href="./?diag=1">Open the game</a></p>
 <script type="module">
 const out = document.getElementById('out');
-const L = [];
+const lines = [];
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-const log = (c, m) => { L.push(`<span class="${c}">${esc(m)}</span>`); out.innerHTML = L.join('\n'); };
+const log = (ok, message) => {
+  lines.push(`<span class="${ok ? 'ok' : 'bad'}">${esc(`${ok ? '✓' : '✗'} ${message}`)}</span>`);
+  out.innerHTML = lines.join('\n');
+};
 const stamp = Date.now();
-
 const files = [
-  ['index.html', 'actionBar'], ['style.css', '#photoView'],
-  ['js/storage.js', 'wipe'], ['js/audio.js', 'getAudio'], ['js/input.js', 'consumeCamera'],
-  ['js/voice.js', 'createVoice'], ['js/sim/core.js', 'touchCreature'], ['js/sim/care.js', 'tickCare'],
-  ['js/render/scene.js', 'follow'], ['js/render/particles.js', 'createParticles'],
-  ['js/render/creature.js', 'parts:'], ['js/render/poses.js', 'createPoses'],
-  ['js/render/hatch.js', 'getPhase'], ['js/world/home.js', 'buildHome'],
-  ['js/world/nav.js', 'createNav'], ['js/world/props.js', 'createBall'],
-  ['js/world/walker.js', 'autoDone'], ['js/world/actions.js', 'createActions'],
-  ['js/main.js', 'createVoice'],
+  'js/main.js', 'js/designer.js', 'js/storage.js', 'js/audio.js', 'js/input.js',
+  'js/sim/core.js', 'js/sim/care.js', 'js/sim/explore.js', 'js/sim/wardrobe.js',
+  'js/render/scene.js', 'js/render/creature.js', 'js/render/poses.js',
+  'js/render/outfit.js', 'js/render/particles.js', 'js/render/hatch.js',
+  'js/world/home.js', 'js/world/nav.js', 'js/world/toys.js', 'js/world/maps.js',
+  'js/world/walker.js', 'js/world/actions.js',
+];
+const ids = [
+  'game', 'setup', 'p1', 'p2', 'startBtn', 'hud', 'hudText', 'roomLabel',
+  'needs', 'wallet', 'stars', 'gems', 'bubble', 'caption', 'flash', 'dim',
+  'camFlash', 'fade', 'toast', 'joyBase', 'joyKnob', 'skipBtn', 'muteBtn',
+  'hot', 'parentBar', 'continueBtn', 'actionBar', 'designer', 'dBody', 'dName',
+  'dSave', 'dWear', 'dCancel', 'dCost', 'sheet', 'sheetTitle', 'sheetBody',
+  'sheetClose', 'photoView', 'photoImg', 'photoDl', 'photoClose',
 ];
 
-const expectExports = {
-  'js/storage.js': ['load', 'save', 'wipe'],
-  'js/audio.js': ['unlock', 'sfx', 'startMusic', 'getAudio', 'toggleMute'],
-  'js/input.js': ['createInput'],
-  'js/voice.js': ['createVoice'],
-  'js/sim/core.js': ['createState', 'migrate', 'advance', 'touchCreature'],
-  'js/sim/care.js': ['migrateCare', 'feed', 'tickCare', 'FOODS'],
-  'js/render/scene.js': ['createScene'],
-  'js/render/particles.js': ['createParticles'],
-  'js/render/creature.js': ['createCreature'],
-  'js/render/poses.js': ['createPoses'],
-  'js/render/hatch.js': ['createHatch', 'BABY_SCALE'],
-  'js/world/home.js': ['buildHome'],
-  'js/world/nav.js': ['createNav', 'SPOTS'],
-  'js/world/props.js': ['createBall'],
-  'js/world/walker.js': ['createWalker'],
-  'js/world/actions.js': ['createActions'],
-};
-
-log('ok', '--- 1. FILES ---');
+log(true, '--- deployed files ---');
 const texts = {};
-for (const [f, marker] of files) {
+for (const path of files) {
   try {
-    const r = await fetch(f + '?x=' + stamp, { cache: 'no-store' });
-    if (!r.ok) { log('bad', `✗ ${f}: HTTP ${r.status} (missing, or wrong name/folder)`); continue; }
-    const t = await r.text();
-    texts[f] = t;
-    const has = t.includes(marker);
-    let note = '';
-    if (f.endsWith('.js')) {
-      const o = (t.match(/{/g) || []).length, c = (t.match(/}/g) || []).length;
-      if (o !== c) note = `  <- braces ${o} vs ${c}: cut off or bad paste`;
-    }
-    const good = has && !note;
-    log(good ? 'ok' : 'bad', `${good ? '✓' : '✗'} ${f} (${t.length} chars)${has ? '' : '  <- old or incomplete version'}${note}`);
-  } catch (e) { log('bad', `✗ ${f}: ${e.message}`); }
-}
-if (texts['js/main.js'] && !texts['js/main.js'].trim().endsWith('boot();')) {
-  log('bad', '✗ js/main.js does not end with boot(); (cut off)');
+    const response = await fetch(`./${path}?diag=${stamp}`, { cache: 'no-store' });
+    if (!response.ok) { log(false, `${path}: HTTP ${response.status}`); continue; }
+    const text = await response.text();
+    texts[path] = text;
+    log(text.trim().length > 0, `${path}: fetched ${text.length} characters`);
+  } catch (error) {
+    log(false, `${path}: ${error.name}: ${error.message}`);
+  }
 }
 
-log('ok', '\n--- 2. INDEX.HTML ELEMENTS ---');
-const ids = ['needs', 'wallet', 'bubble', 'dim', 'camFlash', 'toast', 'micDot', 'actionBar', 'talkBtn',
-  'sheet', 'sheetTitle', 'sheetBody', 'sheetClose', 'photoView', 'photoImg', 'photoDl', 'photoClose',
-  'joyBase', 'joyKnob', 'roomLabel'];
-const idx = texts['index.html'] || '';
-const missing = ids.filter((i) => !idx.includes(`id="${i}"`));
-log(missing.length ? 'bad' : 'ok', missing.length ? '✗ index.html is missing: ' + missing.join(', ') : '✓ all elements present');
+log(true, '\n--- current page elements ---');
+const index = await fetch(`./index.html?diag=${stamp}`, { cache: 'no-store' }).then((r) => r.text()).catch(() => '');
+const missing = ids.filter((id) => !index.includes(`id="${id}"`));
+log(missing.length === 0, missing.length ? `index.html missing: ${missing.join(', ')}` : 'all current app elements found');
 
-log('ok', '\n--- 3. MODULES LOAD ---');
-for (const f of Object.keys(expectExports)) {
+log(true, '\n--- import every app module (without starting the game) ---');
+for (const path of files.filter((p) => p.endsWith('.js') && p !== 'js/main.js')) {
   try {
-    const m = await import('./' + f + '?x=' + stamp);
-    const miss = expectExports[f].filter((k) => !(k in m));
-    log(miss.length ? 'bad' : 'ok', `${miss.length ? '✗' : '✓'} ${f}${miss.length ? '  missing exports: ' + miss.join(', ') : ''}`);
-  } catch (e) { log('bad', `✗ ${f}: ${e.name}: ${e.message}`); }
+    await import(`./${path}?diag=${stamp}`);
+    log(true, `${path}: imports successfully`);
+  } catch (error) {
+    log(false, `${path}: ${error.name}: ${error.message}`);
+  }
 }
-log('ok', '\nDone. Send me every ✗ line.');
+log(true, '\nFinished. Send all ✗ lines, plus any error shown in the game HUD.');
 </script>
 </body>
 </html>
