@@ -10,7 +10,7 @@ import { createParticles } from './render/particles.js';
 import { createHatch, BABY_SCALE } from './render/hatch.js';
 import { buildHome } from './world/home.js';
 import { createNav } from './world/nav.js';
-import { createBall } from './world/props.js';
+import { createToys, HOME_TOYS } from './world/toys.js';
 import { createInput } from './input.js';
 import { createWalker } from './world/walker.js';
 import { createActions } from './world/actions.js';
@@ -18,16 +18,21 @@ import { createVoice } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'save';
-let state = null, api, creature, poses, particles, hatch, home, nav, ball, input, walker, actions, voice;
+let state = null, api, creature, poses, particles, hatch, home, nav, toys, input, walker, actions, voice;
 let activeParent = 'p1', canContinueEarly = false, saveTimer = null;
-let album = [], held = false, lp = null, bubbleEmoji = null, hudT = 0;
+let album = [], held = false, heldAt = 0, lp = null, bubbleEmoji = null, hudT = 0;
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 
 // ---------- top text / errors ----------
 let hudBase = '', lastErr = '';
 function showHud() { $('hudText').textContent = hudBase + (lastErr ? `  ·  ERR ${lastErr}` : ''); }
 function setHud(t) { hudBase = t; showHud(); }
-function showError(msg) { lastErr = msg; $('hud').classList.remove('hidden'); showHud(); }
+function showError(msg) {
+  if (msg === lastErr) return;
+  lastErr = msg;
+  $('hud').classList.remove('hidden');
+  showHud();
+}
 window.addEventListener('error', (e) => showError(e.message || 'error'));
 window.addEventListener('unhandledrejection', (e) => showError(e.reason?.message || 'promise error'));
 
@@ -49,6 +54,7 @@ const ui = {
   },
   dim(on) { $('dim').classList.toggle('on', on); },
   refresh() { updateNeeds(); },
+  error(msg) { showError(msg); },
 };
 
 const NEEDS = [['hunger', '🍎'], ['energy', '⚡'], ['hygiene', '🫧'], ['mood', '😊'], ['recreation', '🎾'], ['wellbeing', '💗']];
@@ -90,6 +96,13 @@ const callbacks = {
   },
   onRevealReady() { showGreetingBar(); },
 };
+function pickWeather() {
+  const q = new URLSearchParams(location.search).get('weather');
+  if (q) return q;
+  const blk = Math.floor(Date.now() / 10800000);
+  const x = Math.abs((Math.sin(blk * 12.9898) * 43758.5453) % 1);
+  return x < 0.55 ? 'clear' : x < 0.8 ? 'cloudy' : 'rain';
+}
 
 // ---------- boot ----------
 async function boot() {
@@ -102,9 +115,14 @@ async function boot() {
   album = (await load('album')) || [];
 
   api = createScene($('game'));
+  api.onError = (e) => showError('frame: ' + (e?.message || e));
+  api.setWeather(pickWeather());
+  setInterval(() => api.setWeather(pickWeather()), 60000);
+
   home = buildHome(api.scene);
   nav = createNav(home);
-  ball = createBall(api.scene, home);
+  toys = createToys(api.scene, { sfx: (n) => Snd.sfx[n]?.(), kick: onKick });
+  toys.load(HOME_TOYS, home.resolve);
   particles = createParticles(api.scene);
   creature = createCreature();
   creature.onSound = (n) => Snd.sfx[n]?.();
@@ -115,7 +133,7 @@ async function boot() {
   input = createInput({ joyBase: $('joyBase'), joyKnob: $('joyKnob'), onTap });
   walker = createWalker({ creature, input, api, world: home });
   actions = createActions({
-    creature, poses, walker, nav, particles, ball, api, ui,
+    creature, poses, walker, nav, particles, toys, api, ui,
     getState: () => state, getParent: () => activeParent,
   });
   voice = createVoice({
@@ -137,8 +155,9 @@ async function boot() {
     hatch.update(dt, t);
     actions.update(dt);             // before the walker so a cancel lands first
     walker.update(dt);
+    const cp = creature.root.position;
+    toys.update(dt, t, { x: cp.x, z: cp.z, y: cp.y }, walker.getSpeed());
     if (walker.isEnabled()) {
-      ball.update(dt, creature.root.position, walker.getSpeed(), onKick);
       hudT += dt;
       if (hudT > 0.5) {
         Care.tickCare(state, hudT);
@@ -147,9 +166,9 @@ async function boot() {
         hudT = 0;
       }
     }
+    if (held && performance.now() - heldAt > 8000) drop();      // never stay stuck in the air
     if (voice.isOn()) poses.setTalk(voice.mode() === 'playing' ? Math.min(1, voice.level() * 6) : 0);
     particles.update(dt);
-    const cp = creature.root.position;
     api.follow(cp.x, cp.z);
     moteT -= dt;
     if (moteT < 0) { particles.mote(); moteT = 0.18; }
@@ -175,6 +194,7 @@ async function boot() {
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
+  window.addEventListener('blur', () => { if (held) drop(); });
   $('actionBar').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-act]');
     if (!b) return;
@@ -188,7 +208,6 @@ async function boot() {
   $('muteBtn').addEventListener('click', () => { $('muteBtn').textContent = Snd.toggleMute() ? '🔇' : '🔊'; });
   $('skipBtn').addEventListener('click', () => { canContinueEarly = true; hatch.skip(); });
   $('continueBtn').addEventListener('click', enterHome);
-
   if (!state) {
     $('setup').classList.remove('hidden');
     $('startBtn').addEventListener('click', onStart);
@@ -202,7 +221,7 @@ async function boot() {
 
   setInterval(persist, 10000);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { persist(); if (voice.isOn()) stopTalk(); }   // mic never stays on in the background
+    if (document.hidden) { persist(); if (held) drop(); if (voice.isOn()) stopTalk(); }
   });
 }
 
@@ -283,7 +302,7 @@ function enterHomeUI() {
   applyStyle();
   updateNeeds();
   for (const id of ['needs', 'wallet', 'actionBar', 'roomLabel']) $(id).classList.remove('hidden');
-  setHud('Walk: left side / WASD · Look: right side · Tap = pat · Hold = pick up');
+  setHud('Walk: left side / WASD · Look: right side · Tap = pat · Hold = pick up · Tap toys!');
   renderWhoBar();
   walker.enable(true);
   actions.setActive(true);
@@ -309,13 +328,15 @@ function hearts(n = 10) {
   particles.burst(tmp.x, tmp.y + 0.3, tmp.z, n, { speed: 0.9, color: [1, 0.55, 0.75], up: 1.2, gravity: -0.8, life: 1.4 });
 }
 
+let kickT = 0;
 function onKick() {
-  Snd.sfx.kick();
+  if (!state?.creature.hatched) return;
+  const now = performance.now();
+  if (now - kickT < 400) return;
+  kickT = now;
   Care.boost(state, 'recreation', 0.4);
   if (Math.random() < 0.12) creature.react('giggle');
 }
-
-// ---------- action bar ----------
 function onAct(a) {
   if (!walker.isEnabled() || held) return;
   if (voice.isOn() && a !== 'talk' && a !== 'photo') stopTalk();
@@ -328,6 +349,7 @@ function onAct(a) {
     case 'photo': takePhoto(); break;
     case 'style': openStyleSheet(); break;
     case 'album': openAlbum(); break;
+    case 'map': ui.toast('Maps arrive in the next update 🗺️'); break;
   }
 }
 
@@ -404,7 +426,7 @@ function stopTalk() {
 
 // ---------- photos ----------
 function takePhoto() {
-  Snd.sfx.click();
+  Snd.sfx.click?.();
   const f = $('camFlash');
   f.classList.add('on');
   setTimeout(() => f.classList.remove('on'), 80);
@@ -472,9 +494,10 @@ function pickup() {
   if (held) return;
   actions.cancel();
   held = true;
+  heldAt = performance.now();
   walker.freeze(true);
   poses.setPose('held');
-  Snd.sfx.hello();
+  Snd.sfx.hello?.();
   navigator.vibrate?.(20);
 }
 function drop() {
@@ -484,22 +507,25 @@ function drop() {
   creature.react('giggle');
 }
 
-// Short tap: pat the head or tickle the tummy.
+// Short tap: pat the head, tickle the tummy, or poke a toy.
 function onTap(x, y) {
   if (!state?.creature.hatched || !creature.root.visible || held || !walker.isEnabled()) return;
-  if (!api.pick(x, y, [creature.root])) return;
-  creature.headWorld(tmp);
-  tmp.project(api.camera);
-  const hy = (-tmp.y * 0.5 + 0.5) * innerHeight;
-  tmp2.copy(creature.root.position);
-  tmp2.y += 0.2;
-  tmp2.project(api.camera);
-  const by = (-tmp2.y * 0.5 + 0.5) * innerHeight;
-  if (y < (hy + by) / 2) { creature.setExpression('happy', 1.6); Snd.sfx.squeak(); hearts(8); }
-  else { creature.react('giggle'); hearts(6); }
-  if (Sim.touchCreature(state, activeParent)) { persistSoon(); updateNeeds(); }
-}
-
+  if (api.pick(x, y, [creature.root])) {
+    creature.headWorld(tmp);
+    tmp.project(api.camera);
+    const hy = (-tmp.y * 0.5 + 0.5) * innerHeight;
+    tmp2.copy(creature.root.position);
+    tmp2.y += 0.2;
+    tmp2.project(api.camera);
+    const by = (-tmp2.y * 0.5 + 0.5) * innerHeight;
+    if (y < (hy + by) / 2) { creature.setExpression('happy', 1.6); Snd.sfx.squeak?.(); hearts(8); }
+    else { creature.react('giggle'); hearts(6); }
+    if (Sim.touchCreature(state, activeParent)) { persistSoon(); updateNeeds(); }
+    return;
+  }
+  const hit = api.pickHit(x, y, toys.targets());
+  if (hit) toys.poke(hit.object);
+    }
 // Generous screen-space hit test around the egg.
 const p0 = new THREE.Vector3(), p1 = new THREE.Vector3();
 function eggHit(x, y) {
