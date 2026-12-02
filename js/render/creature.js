@@ -249,7 +249,7 @@ export function createCreature() {
     lookAt(v) { S.look = v; },          // pass a Vector3 (kept by reference) or null
     setEyesOpen(v, snap = false) { S.eyesTarget = v; if (snap) S.eyes = v; },
     setMove(speed, run) { S.speed = speed; S.run = run; S.moveTarget = speed > 0.05 ? 1 : 0; },
-    headWorld(out) { return head.getWorldPosition(out); },
+        parts: { rig, head, smile, mouthO, bodyMat, footMat, footL, footR, armL, armR, earL, earR, eyeL, eyeR },
   });
   return api;
 }
