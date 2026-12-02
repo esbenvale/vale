@@ -44,6 +44,11 @@ window.addEventListener('unhandledrejection', (e) => showError(e.reason?.message
 
 // ---------- UI helpers (used by actions.js and designer.js) ----------
 const ui = {
+  mic: $('micDot'),
+  talkBtn: $('talkBtn'),
+  toast(msg) {
+    // existing code
+    const ui = {
   toast(msg) {
     const t = $('toast');
     t.textContent = msg;
@@ -51,7 +56,8 @@ const ui = {
     clearTimeout(ui._t);
     ui._t = setTimeout(() => t.classList.remove('show'), 2600);
   },
-  bubble(emoji) {
+  // existing properties
+        bubble(emoji) {
     bubbleEmoji = emoji;
     const b = $('bubble');
     if (!emoji) { b.classList.add('hidden'); return; }
