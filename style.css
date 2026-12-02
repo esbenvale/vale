@@ -97,3 +97,4 @@ button { width:100%; margin-top:10px; padding:14px; font-size:1.05rem; font-weig
 #photoView .row { display:flex; gap:10px; }
 #photoView a, #photoView button { width:auto; margin:0; padding:12px 18px; border-radius:12px;
   background:var(--accent); color:#2a1a00; font-weight:700; text-decoration:none; font-size:1rem; }
+#talkBtn { display: none; }
