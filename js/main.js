@@ -15,6 +15,18 @@ let canContinueEarly = false;
 let saveTimer = null;
 const tmp = new THREE.Vector3();
 
+// ---- Temporary debug line (we remove it once taps are confirmed) ----
+let hudBase = '', lastErr = '', taps = 0, hits = 0, hudT = 0;
+function setHud(t) { hudBase = t; }
+function refreshHud() {
+  if (!hatch) return;
+  $('hudText').textContent =
+    `${hudBase}  ·  [debug] phase ${hatch.getPhase()} · touches ${taps} · egg hits ${hits}` +
+    (lastErr ? ` · ERR ${lastErr}` : '');
+}
+window.addEventListener('error', (e) => { lastErr = e.message || 'error'; });
+window.addEventListener('unhandledrejection', (e) => { lastErr = e.reason?.message || 'promise error'; });
+
 const callbacks = {
   caption(text) {
     const el = $('caption');
@@ -62,10 +74,12 @@ async function boot() {
     particles.update(dt);
     moteT -= dt;
     if (moteT < 0) { particles.mote(); moteT = 0.18; }
+    hudT -= dt;
+    if (hudT < 0) { refreshHud(); hudT = 0.3; }
   });
 
-  $('game').addEventListener('pointerdown', onPointer);
-  document.addEventListener('pointerdown', () => Snd.unlock());
+  // Listen on the whole window so no overlay can swallow taps.
+  window.addEventListener('pointerdown', onPointer);
   $('muteBtn').textContent = Snd.isMuted() ? '🔇' : '🔊';
   $('muteBtn').addEventListener('click', () => {
     $('muteBtn').textContent = Snd.toggleMute() ? '🔇' : '🔊';
@@ -93,7 +107,7 @@ async function onStart() {
   const b = $('p2').value.trim();
   if (!a || !b) { alert('Please enter both parent names.'); return; }
   if (a.toLowerCase() === b.toLowerCase()) { alert('Parents need different names.'); return; }
-  Snd.unlock();
+  try { Snd.unlock(); } catch (e) { lastErr = 'audio: ' + e.message; }
   state = Sim.createState([a, b]);
   await persist();
   $('setup').classList.add('hidden');
@@ -102,7 +116,7 @@ async function onStart() {
 
 function startCinematic() {
   $('hud').classList.remove('hidden');
-  $('hudText').textContent = '';
+  setHud('');
   $('muteBtn').classList.remove('hidden');
   if (localStorage.getItem('vale_hatch_seen')) $('skipBtn').classList.remove('hidden');
   Snd.startMusic('mystery');
@@ -120,7 +134,7 @@ function resumeHome() {
 
 function showGreetingBar() {
   $('skipBtn').classList.add('hidden');
-  $('hudText').textContent = 'Say hello to your baby!';
+  setHud('Say hello to your baby!');
   const bar = $('parentBar');
   bar.innerHTML = '';
   bar.classList.remove('hidden');
@@ -131,7 +145,7 @@ function showGreetingBar() {
     b.textContent = done() ? `✓ ${p.name}` : `👋 ${p.name}: say hello`;
     if (done()) b.classList.add('done');
     b.addEventListener('click', () => {
-      Snd.unlock();
+      try { Snd.unlock(); } catch (e) { lastErr = 'audio: ' + e.message; }
       creature.lookAt(api.camera.position);
       creature.react('hello');
       creature.headWorld(tmp);
@@ -161,7 +175,7 @@ function enterHome() {
 }
 
 function enterHomeUI() {
-  $('hudText').textContent = 'Your little one is here. Tap them! (Home arrives next chunk)';
+  setHud('Your little one is here. Tap them! (Home arrives next chunk)');
   renderWhoBar();
 }
 
@@ -179,10 +193,35 @@ function renderWhoBar() {
   }
 }
 
+// Generous screen-space hit test around the egg (works even if raycasting misses).
+const p0 = new THREE.Vector3(), p1 = new THREE.Vector3();
+function eggHit(x, y) {
+  const w = window.innerWidth, h = window.innerHeight;
+  p0.set(0, 0, 0).project(api.camera);
+  p1.set(0, 1.56, 0).project(api.camera);
+  const x0 = (p0.x * 0.5 + 0.5) * w, y0 = (-p0.y * 0.5 + 0.5) * h;
+  const x1 = (p1.x * 0.5 + 0.5) * w, y1 = (-p1.y * 0.5 + 0.5) * h;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const r = Math.max(70, Math.hypot(x1 - x0, y1 - y0) * 0.6);
+  return Math.hypot(x - cx, y - cy) < r;
+}
+
 function onPointer(e) {
-  Snd.unlock();
-  if (hatch.getPhase() === 'warm' && api.pick(e.clientX, e.clientY, [hatch.eggMesh])) {
-    hatch.tap();
+  if (e.target.closest?.('button, input, label')) return;
+  taps++;
+  try { Snd.unlock(); } catch (err) { lastErr = 'audio: ' + err.message; }
+  if (!hatch) return;
+
+  const phase = hatch.getPhase();
+  if (phase === 'intro') {
+    setHud('Hold on… the egg wakes in a moment, then tap it.');
+    return;
+  }
+  if (phase === 'warm') {
+    if (api.pick(e.clientX, e.clientY, [hatch.eggMesh]) || eggHit(e.clientX, e.clientY)) {
+      hits++;
+      hatch.tap();
+    }
     return;
   }
   if (state?.creature.hatched && creature.root.visible && api.pick(e.clientX, e.clientY, [creature.root])) {
