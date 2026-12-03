@@ -171,7 +171,7 @@ api.setWeather('clear');
   maps = createConnectedMaps(api.scene, home.colliders);
 
   for (const map of maps.getAll()) {
-    map.group.visible = false;
+    map.group.visible = true;
   }
 
   curResolve = maps.resolve;
