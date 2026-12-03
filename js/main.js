@@ -162,8 +162,8 @@ async function boot() {
 
   api = createScene($('game'));
   api.onError = (e) => showError('frame: ' + (e?.message || e));
-  api.setWeather(pickWeather());
-  setInterval(() => { if (world === 'home') api.setWeather(pickWeather()); }, 60000);
+api.setTime(12);
+api.setWeather('clear');
 
   home = buildHome(api.scene);
   nav = createNav(home);
@@ -419,13 +419,13 @@ function enterHomeUI() {
     $(id).classList.remove('hidden');
   }
 
-  setHud('Welcome to Vale City! 🌆');
+  setHud('Welcome home! 🏡');
   renderWhoBar();
 
   walker.enable(true);
   actions.setActive(true);
 
-  enterWorld('city');
+  enterWorld('home');
 
   setTimeout(() => {
     if (walker.isEnabled()) setHud('');
@@ -481,19 +481,26 @@ async function travel(id) {
 }
 
 function enterWorld(id) {
-  aiGoal = null; aiT = 0;
+  aiGoal = null;
+  aiT = 0;
   items.clear();
+
   if (curMap) curMap.group.visible = false;
+
   world = id;
+  api.setTime(12);
+
   if (id === 'home') {
     curMap = null;
     home.group.visible = true;
     curResolve = home.resolve;
+
     reloadHomeToys();
     walker.place(0, -8.5, { heading: 0 });
     actions.setActive(true);
-        api.setTime(id === 'city' ? 12 : 'real');
-    api.setWeather(id === 'city' ? 'clear' : (MAPS[id].weather || pickWeather()));
+
+    api.setWeather('clear');
+
     $('hot').classList.add('hidden');
     $('roomLabel').textContent = 'Garden';
   } else {
@@ -501,17 +508,27 @@ function enterWorld(id) {
     home.group.visible = false;
     curMap.group.visible = true;
     curResolve = curMap.resolve;
+
     toys.load(curMap.toys, curMap.resolve);
     walker.place(curMap.spawn[0], curMap.spawn[1], { heading: 0 });
     actions.setActive(false);
-    api.setWeather(MAPS[id].weather || pickWeather());
+
+    api.setWeather(MAPS[id].weather || 'clear');
+
     const round = Explore.getRound(state, id);
     items.load(curMap, round, MAPS[id].items);
+
     $('hot').textContent = '🏠 Home';
     $('hot').classList.remove('hidden');
     $('roomLabel').textContent = `${MAPS[id].emoji} ${MAPS[id].name}`;
-    ui.toast(round.found.length >= 8 ? 'All treasures found here! 🎉' : `${MAPS[id].emoji} Find the treasures! ${8 - round.found.length} left (3 are hidden ✨)`);
+
+    ui.toast(
+      round.found.length >= 8
+        ? 'All treasures found here! 🎉'
+        : `${MAPS[id].emoji} Find the treasures! ${8 - round.found.length} left (3 are hidden ✨)`
+    );
   }
+
   persistSoon();
 }
 
