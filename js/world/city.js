@@ -127,4 +127,4 @@ export function buildCity(b, g, r) {
       { kind: 'teddy', color: 0xd6a46f, x: 5, z: 15 },
     ],
   };
-}³
+}
