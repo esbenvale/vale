@@ -157,7 +157,9 @@ export function createPoses(creature) {
       c.m.scale.setScalar(Math.max(0.05, c.life / 0.7));
     }
 
-    P.bodyMat.color.copy(base).lerp(dirtC, st.dirt * 0.55);
+    const furColor = base.clone().lerp(dirtC, st.dirt * 0.55);
+P.bodyMat.color.copy(furColor);
+P.footMat.color.copy(furColor);
   }
 
   return {
