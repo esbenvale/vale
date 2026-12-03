@@ -363,59 +363,116 @@ function onKick() {
   Care.boost(state, 'recreation', 0.4);
   if (Math.random() < 0.12) creature.react('giggle');
 }
-// ---------- maps: travel, treasures, away-from-home autonomy ----------
+
+// ---------- maps: travel, treasures, connected-world regions ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function travel(id) {
   if (travelling || id === world || !walker.isEnabled()) return;
+
   if (id !== 'home' && !Explore.unlocked(state, id, UNLOCK_ALL)) {
     ui.toast(`🔒 ${MAPS[id].name} needs ${Explore.XP_NEED[id]} XP`);
     return;
   }
+
   travelling = true;
-  actions.cancel(); closeSheet(); walker.freeze(true);
+  actions.cancel();
+  closeSheet();
+  walker.freeze(true);
   $('fade').classList.add('on');
+
   await sleep(450);
-  try { enterWorld(id); } catch (e) { showError('travel: ' + (e.message || e)); }
+
+  try {
+    enterWorld(id, true);
+  } catch (e) {
+    showError('travel: ' + (e.message || e));
+  }
+
   await sleep(450);
+
   $('fade').classList.remove('on');
   walker.freeze(false);
   travelling = false;
 }
 
-function enterWorld(id) {
-  aiGoal = null; aiT = 0;
+function updateRegion(x, z) {
+  if (travelling) return;
+
+  const region = maps.regionAt(x, z);
+
+  if (region && region !== world) {
+    enterWorld(region, false);
+    return;
+  }
+
+  if (Math.hypot(x, z) <= 45 && world !== 'home') {
+    enterWorld('home', false);
+  }
+}
+
+function enterWorld(id, teleport = true) {
+  if (id !== 'home' && !maps.get(id)) return;
+
+  aiGoal = null;
+  aiT = 0;
   items.clear();
-  if (curMap) curMap.group.visible = false;
+
   world = id;
+  api.setTime(12);
+
+  home.group.visible = true;
+
+  for (const map of maps.getAll()) {
+    map.group.visible = true;
+  }
+
+  curResolve = maps.resolve;
+
   if (id === 'home') {
     curMap = null;
-    home.group.visible = true;
-    curResolve = home.resolve;
-    toys.load(HOME_TOYS, home.resolve);
-    walker.place(0, -8.5, { heading: 0 });
+
+    reloadHomeToys();
     actions.setActive(true);
-    api.setWeather(pickWeather());
+
+    api.setWeather('clear');
+
     $('hot').classList.add('hidden');
     $('roomLabel').textContent = 'Garden';
+
+    if (teleport) {
+      walker.place(0, -8.5, { heading: 0 });
+    }
   } else {
     curMap = maps.get(id);
-    home.group.visible = false;
-    curMap.group.visible = true;
-    curResolve = curMap.resolve;
-    toys.load(curMap.toys, curMap.resolve);
-    walker.place(curMap.spawn[0], curMap.spawn[1], { heading: 0 });
+
+    toys.load(curMap.toys, maps.resolve);
     actions.setActive(false);
-    api.setWeather(MAPS[id].weather || pickWeather());
+
+    api.setWeather(MAPS[id].weather || 'clear');
+
     const round = Explore.getRound(state, id);
     items.load(curMap, round, MAPS[id].items);
+
     $('hot').textContent = '🏠 Home';
     $('hot').classList.remove('hidden');
     $('roomLabel').textContent = `${MAPS[id].emoji} ${MAPS[id].name}`;
-    ui.toast(round.found.length >= 8 ? 'All treasures found here! 🎉' : `${MAPS[id].emoji} Find the treasures! ${8 - round.found.length} left (3 are hidden ✨)`);
+
+    if (teleport) {
+      const spawn = maps.spawn(id);
+      walker.place(spawn[0], spawn[1], { heading: 0 });
+    }
+
+    ui.toast(
+      round.found.length >= 8
+        ? 'All treasures found here! 🎉'
+        : `${MAPS[id].emoji} Find the treasures! ${8 - round.found.length} left (3 are hidden ✨)`
+    );
   }
+
   persistSoon();
 }
+
 
 function onFound(idx) {
   const r = Explore.collect(state, world, idx, MAPS[world].items);
