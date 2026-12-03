@@ -1,4 +1,3 @@
-
 import * as THREE from 'three';
 import { MAPS, createMaps } from './maps.js';
 import { makeWorldResolver } from './build.js';
@@ -44,7 +43,7 @@ function makeGround(scene) {
   );
 
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, -0.62, 120);
+  ground.position.set(0, -0.62, (BOUNDS.z1 + BOUNDS.z2) / 2);
   ground.receiveShadow = true;
   group.add(ground);
 
@@ -70,7 +69,7 @@ function makeGround(scene) {
       mesh.position.set(
         (x1 + x2) / 2,
         -0.48,
-        120 + (z1 + z2) / 2
+        (z1 + z2) / 2
       );
 
       mesh.rotation.y = -Math.atan2(dz, dx);
@@ -89,8 +88,6 @@ function reduceIslandWater(map) {
 
     const radius = obj.geometry.parameters?.radius;
 
-    // The old maps used enormous circular sea discs.
-    // Reduce only those discs, not the playable ground.
     if (radius === 160) {
       obj.scale.setScalar(0.24);
     }
@@ -135,7 +132,6 @@ function makeRegionLabel(scene, name, x, z, emoji) {
 }
 
 export function createConnectedMaps(scene, homeColliders = []) {
-  // Update the original definitions before their builders are called.
   for (const [id, centre] of Object.entries(CENTRES)) {
     MAPS[id].ox = centre[0];
     MAPS[id].oz = centre[1];
