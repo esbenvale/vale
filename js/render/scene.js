@@ -288,7 +288,7 @@ function hourNow() {
   Object.assign(api, {
     scene, camera, renderer, goTo, shake, pick, pickHit, follow,
     onFrame: (fn) => updaters.push(fn),
-    setTime: (m) => { timeMode = m; },
+    setTime: () => { timeMode = 12; },
     setWeather: (n) => { wxName = WX[n] ? n : 'clear'; wxT = WX[wxName]; },
     getWeather: () => wxName,
     getHour: hourNow,
