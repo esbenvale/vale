@@ -6,8 +6,28 @@
 <meta name="theme-color" content="#14102b">
 <title>VALE</title>
 <link rel="stylesheet" href="style.css">
-<script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+<script>
+(function () {
+  var V = '11';   // BUMP THIS NUMBER after every update
+  var base = new URL('./', document.baseURI).href;
+  var files = ['js/storage.js','js/audio.js','js/input.js','js/designer.js','js/sim/core.js',
+    'js/sim/care.js','js/sim/explore.js','js/sim/wardrobe.js','js/render/scene.js',
+    'js/render/particles.js','js/render/creature.js','js/render/poses.js','js/render/outfit.js',
+    'js/render/hatch.js','js/world/home.js','js/world/nav.js','js/world/toys.js','js/world/maps.js',
+    'js/world/build.js','js/world/walker.js','js/world/actions.js'];
+  var imports = { three: 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js' };
+  files.forEach(function (f) { imports[base + f] = base + f + '?v=' + V; });
+  var m = document.createElement('script');
+  m.type = 'importmap';
+  m.textContent = JSON.stringify({ imports: imports });
+  document.head.appendChild(m);
+  document.addEventListener('DOMContentLoaded', function () {
+    var s = document.createElement('script');
+    s.type = 'module';
+    s.src = base + 'js/main.js?v=' + V;
+    document.head.appendChild(s);
+  });
+})();
 </script>
 </head>
 <body>
