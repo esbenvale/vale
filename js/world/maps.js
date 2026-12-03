@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildCity } from './city.js';
 import { createBuilder, makeResolver, randomSpot, hiddenSpot, rng } from './build.js';
 
 // items: [id, emoji, name]. The last 3 of each map are "hidden" (tucked beside obstacles, worth more).
