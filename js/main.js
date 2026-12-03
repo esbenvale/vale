@@ -414,12 +414,22 @@ function enterHomeUI() {
   buildNeeds();
   applyOutfit();
   updateNeeds();
-  for (const id of ['needs', 'wallet', 'actionBar', 'roomLabel']) $(id).classList.remove('hidden');
-  setHud('Walk: left side / WASD · Tap baby or toys · tap ground to jump');
+
+  for (const id of ['needs', 'wallet', 'actionBar', 'roomLabel']) {
+    $(id).classList.remove('hidden');
+  }
+
+  setHud('Welcome to Vale City! 🌆');
   renderWhoBar();
+
   walker.enable(true);
   actions.setActive(true);
-  setTimeout(() => { if (walker.isEnabled()) setHud(''); }, 9000);
+
+  enterWorld('city');
+
+  setTimeout(() => {
+    if (walker.isEnabled()) setHud('');
+  }, 9000);
 }
 
 function renderWhoBar() {
