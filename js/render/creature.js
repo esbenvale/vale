@@ -12,6 +12,13 @@ const EXPR = {
   sad:       { sx: 0.9, sy: -0.8, open: false, tilt: 0.9 },
 };
 
+const GROWTH_ANIM = {
+  baby:     { breath: 1.15, tail: 1.15, hop: 0.25 },
+  juvenile: { breath: 1.0,  tail: 1.0,  hop: 0.25 },
+  adult:    { breath: 0.9,  tail: 0.85, hop: 0.27 },
+  elder:    { breath: 0.78, tail: 0.7,  hop: 0.18 },
+};
+
 export function createCreature() {
   const root = new THREE.Group();   // feet at y = 0, faces +z
   const rig = new THREE.Group();
@@ -129,7 +136,9 @@ export function createCreature() {
     look: null, expr: 'neutral', exprHold: 0,
     hopT: -1, hopCount: 0, hopH: 0.25,
     waveT: 0, waveK: 0, giggleT: 0, squint: false,
+    danceT: 0, spinT: -1,
     moveK: 0, moveTarget: 0, phase: 0, speed: 0, run: false,
+    growth: 'baby',
   };
   const hw = new THREE.Vector3(), dir = new THREE.Vector3(), q = new THREE.Quaternion();
   const api = { root, onSound: null };
@@ -143,13 +152,18 @@ export function createCreature() {
       S.hopT = 0; S.hopCount = 2; S.giggleT = 1.0; setExpression('happy', 1.4); api.onSound?.('giggle');
     } else if (name === 'surprised') {
       setExpression('surprised', 0.9); api.onSound?.('squeak');
+    } else if (name === 'dance') {
+      S.danceT = 2.8; S.hopT = 0; S.hopCount = 2; setExpression('happy', 3); api.onSound?.('giggle');
+    } else if (name === 'spin') {
+      S.spinT = 0; setExpression('happy', 1.2); api.onSound?.('hello');
     }
   }
 
   function update(dt, t) {
+    const ga = GROWTH_ANIM[S.growth] || GROWTH_ANIM.baby;
     // Breathing
     const br = Math.sin(t * 2.2);
-    rig.scale.set(1 - br * 0.008, 1 + br * 0.018, 1 - br * 0.008);
+    rig.scale.set(1 - br * 0.008 * ga.breath, 1 + br * 0.018 * ga.breath, 1 - br * 0.008 * ga.breath);
 
     // Hop
     let hopY = 0;
@@ -239,7 +253,23 @@ export function createCreature() {
     const swing = (1 - S.waveK) * S.moveK * (S.run ? 0.9 : 0.55);
     armL.rotation.x = sn * swing;
     armR.rotation.x = -sn * swing;
-    tail.rotation.y = Math.sin(t * (S.expr === 'happy' || S.moveK > 0.5 ? 10 : 2.5)) * 0.5;
+    tail.rotation.y = Math.sin(t * (S.expr === 'happy' || S.moveK > 0.5 ? 10 : 2.5)) * 0.5 * ga.tail;
+
+    S.danceT = Math.max(0, S.danceT - dt);
+    if (S.danceT > 0) {
+      const beat = Math.sin(t * 10);
+      rig.rotation.z += beat * 0.16;
+      armL.rotation.z = -1.1 + beat * 0.35;
+      armR.rotation.z = 1.1 + beat * 0.35;
+      armL.rotation.x = beat * 0.35;
+      armR.rotation.x = -beat * 0.35;
+    }
+    if (S.spinT >= 0) {
+      S.spinT = Math.min(1, S.spinT + dt / 0.85);
+      const k = S.spinT < 0.5 ? 2 * S.spinT * S.spinT : 1 - Math.pow(-2 * S.spinT + 2, 2) / 2;
+      rig.rotation.y = k * Math.PI * 4;
+      if (S.spinT >= 1) { S.spinT = -1; rig.rotation.y = 0; }
+    } else rig.rotation.y = 0;
   }
 
   Object.assign(api, {
@@ -249,6 +279,10 @@ export function createCreature() {
     lookAt(v) { S.look = v; },          // pass a Vector3 (kept by reference) or null
     setEyesOpen(v, snap = false) { S.eyesTarget = v; if (snap) S.eyes = v; },
     setMove(speed, run) { S.speed = speed; S.run = run; S.moveTarget = speed > 0.05 ? 1 : 0; },
+    setGrowth(stage) {
+      S.growth = GROWTH_ANIM[stage] ? stage : 'baby';
+      S.hopH = GROWTH_ANIM[S.growth].hop;
+    },
     headWorld(out) { return head.getWorldPosition(out); },
     parts: { rig, head, smile, mouthO, bodyMat, footMat, footL, footR, armL, armR, earL, earR, eyeL, eyeR },
   });

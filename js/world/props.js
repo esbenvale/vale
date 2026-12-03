@@ -26,11 +26,19 @@ export function createBall(scene, home) {
       v.z = (dz / d) * s;
       if (kickCd <= 0) { kickCd = 0.4; onKick?.(); }
     }
-    pos.x += v.x * dt;
-    pos.z += v.z * dt;
-    const ox = pos.x, oz = pos.z;
-    home.resolve(pos, 0.22);
-    if (Math.abs(pos.x - ox) + Math.abs(pos.z - oz) > 1e-5) { v.x *= -0.5; v.z *= -0.5; }
+    const travel = Math.hypot(v.x, v.z) * dt;
+    const steps = Math.min(6, Math.max(1, Math.ceil(travel / 0.08)));
+    for (let step = 0; step < steps; step++) {
+      pos.x += (v.x * dt) / steps;
+      pos.z += (v.z * dt) / steps;
+      const ox = pos.x, oz = pos.z;
+      home.resolve(pos, 0.22);
+      const dx = pos.x - ox, dz = pos.z - oz;
+      if (dx !== 0 || dz !== 0) {
+        const l = Math.hypot(dx, dz), nx = dx / l, nz = dz / l, vn = v.x * nx + v.z * nz;
+        if (vn < 0) { v.x -= 1.5 * vn * nx; v.z -= 1.5 * vn * nz; }
+      }
+    }
     const sp = Math.hypot(v.x, v.z);
     const damp = Math.exp(-1.7 * dt);
     v.x *= damp; v.z *= damp;

@@ -4,13 +4,14 @@ import * as Sim from './sim/core.js';
 import * as Care from './sim/care.js';
 import * as Explore from './sim/explore.js';
 import * as Wardrobe from './sim/wardrobe.js';
+import * as Shop from './sim/shop.js';
 import * as Snd from './audio.js';
 import { createScene } from './render/scene.js';
 import { createCreature } from './render/creature.js';
 import { createPoses } from './render/poses.js';
 import { createOutfit } from './render/outfit.js';
 import { createParticles } from './render/particles.js';
-import { createHatch, BABY_SCALE } from './render/hatch.js';
+import { createHatch } from './render/hatch.js';
 import { buildHome } from './world/home.js';
 import { createNav } from './world/nav.js';
 import { createToys, HOME_TOYS } from './world/toys.js';
@@ -21,12 +22,14 @@ import { createActions } from './world/actions.js';
 import { createDesigner } from './designer.js';
 
 const $ = (id) => document.getElementById(id);
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const KEY = 'save';
 const UNLOCK_ALL = new URLSearchParams(location.search).has('unlock');
 let state = null, api, creature, poses, outfit, particles, hatch, home, nav, toys, maps, items, input, walker, actions, designer;
 let activeParent = 'p1', canContinueEarly = false, saveTimer = null;
-let album = [], held = false, heldAt = 0, lp = null, bubbleEmoji = null, hudT = 0;
+let album = [], held = false, heldAt = 0, lp = null, bubbleEmoji = null, hudT = 0, ageT = 0;
 let world = 'home', curMap = null, curResolve = null, travelling = false, aiT = 0, aiGoal = null;
+let namingOpen = false, namingRename = false, namingPaused = false;
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 
 // ---------- top text / errors ----------
@@ -95,8 +98,16 @@ function updateNeeds() {
     el.querySelector('.fill').style.width = v + '%';
     el.classList.toggle('low', v < 35);
   }
+  const up = Care.syncProgress(state);
+  if (up) {
+    const bonus = up.stars ? ` · +${up.stars}⭐` : '';
+    ui.toast(`Level ${up.level}! +${up.gems}💎${bonus}`);
+    persistSoon();
+  }
+  const lv = Care.levelInfo(state.wallet.xp);
   $('stars').textContent = Math.floor(state.wallet.stars);
   $('gems').textContent = Math.floor(state.wallet.gems || 0);
+  $('level').textContent = lv.level;
   poses?.setDirt(Math.max(0, Math.min(1, (60 - n.hygiene) / 60)));
 }
 
@@ -119,7 +130,11 @@ const callbacks = {
     $('skipBtn').classList.add('hidden');
     Snd.setMood('warm');
   },
-  onRevealReady() { showGreetingBar(); },
+  onRevealReady() {
+    applyGrowth();
+    if (!state.creature.nameConfirmed) openNaming(false);
+    else showGreetingBar();
+  },
 };
 
 // Weather for the home island: the same for everyone in a given 3-hour block.
@@ -131,7 +146,7 @@ function pickWeather() {
   return x < 0.55 ? 'clear' : x < 0.8 ? 'cloudy' : 'rain';
 }
 
-const prepare = (s) => { Sim.migrate(s); Care.migrateCare(s); Explore.migrateExplore(s); Wardrobe.migrateWardrobe(s); };
+const prepare = (s) => { Sim.migrate(s); Care.migrateCare(s); Explore.migrateExplore(s); Wardrobe.migrateWardrobe(s); Shop.migrateShop(s); };
 const applyOutfit = () => outfit.apply(state.creature.wardrobe.current);
 const hideBars = (h) => { $('actionBar').classList.toggle('hidden', h); $('parentBar').classList.toggle('hidden', h); };
 
@@ -154,7 +169,7 @@ async function boot() {
   nav = createNav(home);
   curResolve = home.resolve;
   toys = createToys(api.scene, { sfx: (n) => Snd.sfx[n]?.(), kick: onKick });
-  toys.load(HOME_TOYS, home.resolve);
+  reloadHomeToys();
   maps = createMaps(api.scene);
   particles = createParticles(api.scene);
   items = createItems(api.scene, particles);
@@ -189,6 +204,17 @@ async function boot() {
       hudT += dt;
       if (hudT > 0.5) { Care.tickCare(state, hudT); Sim.advance(state); updateNeeds(); hudT = 0; }
     }
+    if (state.creature.hatched && state.flags.introDone && !namingOpen && !designer.isOpen()) {
+      ageT += dt;
+      if (ageT > 0.5) {
+        if (Sim.advanceAge(state.creature, ageT)) {
+          applyGrowth();
+          ui.toast(`Growing up: ${Sim.STAGE_INFO[state.creature.stage].label}`);
+          persistSoon();
+        }
+        ageT = 0;
+      }
+    }
     if (held && performance.now() - heldAt > 8000) drop();      // never stay stuck in the air
     particles.update(dt);
     api.follow(cp.x, cp.z);
@@ -211,7 +237,7 @@ async function boot() {
   });
 
   // Overlays swallow their own touches so they never move the baby.
-  for (const id of ['sheet', 'photoView', 'actionBar', 'needs', 'designer']) {
+  for (const id of ['sheet', 'photoView', 'actionBar', 'needs', 'designer', 'naming']) {
     $(id).addEventListener('pointerdown', (e) => e.stopPropagation());
   }
   window.addEventListener('pointerdown', onPointerDown);
@@ -233,6 +259,13 @@ async function boot() {
   $('muteBtn').addEventListener('click', () => { $('muteBtn').textContent = Snd.toggleMute() ? '🔇' : '🔊'; });
   $('skipBtn').addEventListener('click', () => { canContinueEarly = true; hatch.skip(); });
   $('continueBtn').addEventListener('click', enterHome);
+  $('nameSave').addEventListener('click', () => finishNaming(true));
+  $('nameSkip').addEventListener('click', () => finishNaming(false));
+  $('babyName').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    finishNaming(true);
+  });
 
   if (!state) {
     $('setup').classList.remove('hidden');
@@ -267,6 +300,7 @@ function startCinematic() {
   $('muteBtn').classList.remove('hidden');
   if (localStorage.getItem('vale_hatch_seen')) $('skipBtn').classList.remove('hidden');
   applyOutfit();
+  creature.setGrowth('baby');
   Snd.startMusic('mystery');
   hatch.start();
 }
@@ -276,9 +310,62 @@ function resumeHome() {
   $('muteBtn').classList.remove('hidden');
   Snd.startMusic('warm');
   applyOutfit();
-  hatch.restore(BABY_SCALE);
-  if (!state.flags.introDone) showGreetingBar();
+  hatch.restore(Sim.growthInfo(state.creature.ageSeconds).scale);
+  applyGrowth();
+  if (!state.creature.nameConfirmed) openNaming(false);
+  else if (!state.flags.introDone) showGreetingBar();
   else enterHomeUI();
+}
+
+function applyGrowth() {
+  if (!state?.creature || !creature) return;
+  const info = Sim.growthInfo(state.creature.ageSeconds);
+  creature.setGrowth(info.stage);
+  if (hatch?.getPhase() === 'free') creature.root.scale.setScalar(info.scale);
+}
+
+function openNaming(rename) {
+  if (!state || namingOpen) return;
+  namingOpen = true;
+  namingRename = rename;
+  namingPaused = walker.isEnabled();
+  actions.cancel();
+  if (namingPaused) {
+    walker.freeze(true);
+    hideBars(true);
+  }
+  const c = state.creature;
+  const input = $('babyName');
+  input.value = rename ? c.name : '';
+  input.placeholder = Sim.DEFAULT_NAME;
+  $('naming').classList.remove('hidden');
+  setHud(rename ? 'Choose a new name.' : 'What should we call your little one?');
+  setTimeout(() => { input.focus(); input.select?.(); }, 40);
+}
+
+async function finishNaming(commit) {
+  if (!namingOpen) return;
+  const c = state.creature;
+  if (commit) {
+    const name = $('babyName').value.trim().slice(0, 16);
+    c.name = name || Sim.DEFAULT_NAME;
+  }
+  c.nameConfirmed = true;
+  namingOpen = false;
+  $('naming').classList.add('hidden');
+  $('babyName').blur();
+  await persist();
+  if (namingRename) {
+    namingRename = false;
+    if (namingPaused) walker.freeze(false);
+    hideBars(false);
+    setHud('');
+    ui.toast(`Meet ${c.name}!`);
+    return;
+  }
+  namingPaused = false;
+  if (state.flags.introDone) enterHomeUI();
+  else showGreetingBar();
 }
 
 function showGreetingBar() {
@@ -328,7 +415,7 @@ function enterHomeUI() {
   applyOutfit();
   updateNeeds();
   for (const id of ['needs', 'wallet', 'actionBar', 'roomLabel']) $(id).classList.remove('hidden');
-  setHud('Walk: left side / WASD · Look: right side · 🗺️ Maps · 👗 Wardrobe');
+  setHud('Walk: left side / WASD · Tap baby or toys · tap ground to jump');
   renderWhoBar();
   walker.enable(true);
   actions.setActive(true);
@@ -392,7 +479,7 @@ function enterWorld(id) {
     curMap = null;
     home.group.visible = true;
     curResolve = home.resolve;
-    toys.load(HOME_TOYS, home.resolve);
+    reloadHomeToys();
     walker.place(0, -8.5, { heading: 0 });
     actions.setActive(true);
     api.setWeather(pickWeather());
@@ -459,7 +546,7 @@ function mapAI(dt) {
 }
 
 function mapPlay() {
-  const l = toys.all().filter((o) => !o.k.tub);
+  const l = toys.all().filter((o) => !o.k.tub && !o.static);
   if (!l.length) return;
   const o = l[Math.floor(Math.random() * l.length)];
   aiGoal = 'play'; aiT = 0;
@@ -476,11 +563,69 @@ function onAct(a) {
     case 'bath': actions.bath(); break;
     case 'sleep': if (actions.currentId() === 'sleep') actions.cancel(); else actions.sleep(false); break;
     case 'play': if (world === 'home') actions.play(false); else mapPlay(); break;
+    case 'jump':
+      if (!walker.jump()) return;
+      creature.react('giggle');
+      Snd.sfx.pop?.();
+      break;
+    case 'emote': openEmotes(); break;
     case 'photo': takePhoto(); break;
     case 'style': openWardrobe(); break;
+    case 'more': openMore(); break;
     case 'album': openAlbum(); break;
+    case 'profile': openProfile(); break;
     case 'map': openMaps(); break;
+    case 'shop': openShop(); break;
   }
+}
+
+function openMore() {
+  sheet('More', [
+    { emoji: '☺️', label: 'Profile', sub: 'name, age, level', onClick: () => { closeSheet(); openProfile(); } },
+    { emoji: '🗺️', label: 'Maps', sub: 'explore & unlock', onClick: () => { closeSheet(); openMaps(); } },
+    { emoji: '🛍️', label: 'Shop', sub: 'home & style', onClick: () => { closeSheet(); openShop(); } },
+    { emoji: '🖼️', label: 'Album', sub: 'photo memories', onClick: () => { closeSheet(); openAlbum(); } },
+  ]);
+}
+
+function openEmotes() {
+  sheet('Emotes', [
+    { emoji: '👋', label: 'Wave', sub: 'say hello', onClick: () => { closeSheet(); creature.react('hello'); } },
+    { emoji: '😄', label: 'Giggle', sub: 'happy hops', onClick: () => { closeSheet(); creature.react('giggle'); } },
+    { emoji: '💃', label: 'Dance', sub: 'wiggle & sway', onClick: () => { closeSheet(); creature.react('dance'); } },
+    { emoji: '🌀', label: 'Spin', sub: 'twirl around', onClick: () => { closeSheet(); creature.react('spin'); } },
+    { emoji: '😮', label: 'Surprise', sub: 'wide eyes', onClick: () => { closeSheet(); creature.react('surprised'); } },
+    { emoji: '😢', label: 'Sad', sub: 'a little pout', onClick: () => { closeSheet(); creature.setExpression('sad', 2.2); } },
+  ]);
+}
+
+function openShop(cat = 'Home') {
+  const lv = Care.levelInfo(state.wallet.xp);
+  const list = Shop.CATS.map((c) => ({
+    emoji: c === 'Home' ? '🏠' : '🎨', label: c, sub: c === cat ? 'showing' : 'view',
+    onClick: () => openShop(c),
+  }));
+  for (const it of Shop.SHOP.filter((i) => i.cat === cat)) {
+    const have = Shop.owned(state, it.id);
+    const locked = !have && lv.level < (it.minLevel || 1);
+    const cost = [it.cost?.stars ? `${it.cost.stars}⭐` : '', it.cost?.gems ? `${it.cost.gems}💎` : ''].filter(Boolean).join(' ');
+    list.push({
+      emoji: locked ? '🔒' : it.emoji, label: it.name,
+      sub: have ? 'owned ✓' : locked ? `Lv ${it.minLevel} · ${it.blurb}` : `${cost} · ${it.blurb}`,
+      onClick: () => {
+        if (have) { ui.toast(`${it.name} is already yours`); return; }
+        if (locked) { ui.toast(`Reach level ${it.minLevel} to unlock ${it.name}`); return; }
+        const r = Shop.buy(state, it.id);
+        if (!r.ok) { ui.toast(r.reason === 'funds' ? 'Not enough stars or gems yet' : r.reason === 'level' ? 'Level too low' : 'Already owned'); return; }
+        ui.toast(`Bought ${it.name}!`);
+        reloadHomeToys();
+        updateNeeds();
+        persistSoon();
+        openShop(cat);
+      },
+    });
+  }
+  sheet(`Shop · Lv ${lv.level} · ⭐ ${Math.floor(state.wallet.stars)} · 💎 ${Math.floor(state.wallet.gems || 0)}`, list);
 }
 
 function sheet(title, list) {
@@ -519,7 +664,45 @@ function openMaps() {
       onClick: () => travel(id),
     });
   }
-  sheet(`Maps · ${Math.floor(state.wallet.xp)} XP`, list);
+  const lv = Care.levelInfo(state.wallet.xp);
+  sheet(`Maps · Lv ${lv.level} · ${Math.floor(state.wallet.xp)} XP`, list);
+}
+
+function formatAge(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+function openProfile() {
+  const c = state.creature;
+  const info = Sim.growthInfo(c.ageSeconds);
+  const stage = Sim.STAGE_INFO[c.stage] || Sim.STAGE_INFO[info.stage];
+  const gender = Sim.GENDER_INFO[c.gender] || Sim.GENDER_INFO.female;
+  const lv = Care.levelInfo(state.wallet.xp);
+  $('sheetTitle').textContent = 'Creature profile';
+  const body = $('sheetBody');
+  body.innerHTML = `
+    <div class="profileCard">
+      <div class="pName">${escapeHtml(c.name)}</div>
+      <div class="pMeta">${gender.label} · ${stage.label} · Lv ${lv.level}</div>
+      <div class="pAge">Age ${formatAge(info.age)} · ${lv.into}/${lv.need} XP to next level</div>
+    </div>
+    <div class="pGrow"><i style="width:${Math.round(lv.progress * 100)}%"></i></div>
+    <div class="pNext">Level ${lv.level} · ${lv.need - lv.into} XP to level ${lv.level + 1}</div>
+    ${info.next
+      ? `<div class="pGrow"><i style="width:${Math.round(info.progress * 100)}%"></i></div>
+         <div class="pNext">Next: ${Sim.STAGE_INFO[info.next].label} in ${formatAge(info.remaining)}</div>`
+      : '<div class="pNext">Fully grown</div>'}
+    <button class="opt pRename" id="pRename"><b>Rename</b><small>change their name</small></button>
+  `;
+  body.querySelector('#pRename').addEventListener('click', () => {
+    closeSheet();
+    openNaming(true);
+  });
+  $('sheet').classList.remove('hidden');
 }
 
 // ---------- wardrobe ----------
@@ -597,11 +780,19 @@ function onPointerDown(e) {
     lp = { x: e.clientX, y: e.clientY, id: e.pointerId, timer: setTimeout(() => { lp = null; pickup(); }, 450) };
   }
 }
+let hoverT = 0;
 function onPointerMove(e) {
   if (lp && e.pointerId === lp.id && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 14) {
     clearTimeout(lp.timer);
     lp = null;
   }
+  if (e.pointerType !== 'mouse' || !state?.creature.hatched || designer?.isOpen()) return;
+  const now = performance.now();
+  if (now - hoverT < 120) return;
+  hoverT = now;
+  const onBaby = creature.root.visible && !!api.pick(e.clientX, e.clientY, [creature.root]);
+  const onToy = !!api.pickHit(e.clientX, e.clientY, toys.targets());
+  $('game').style.cursor = onBaby || onToy ? 'pointer' : 'default';
 }
 function onPointerUp(e) {
   if (lp && e.pointerId === lp.id) { clearTimeout(lp.timer); lp = null; }
@@ -641,7 +832,11 @@ function onTap(x, y) {
     return;
   }
   const hit = api.pickHit(x, y, toys.targets());
-  if (hit) toys.poke(hit.object);
+  if (hit) { toys.poke(hit.object); return; }
+  if (walker.jump()) {
+    creature.react('giggle');
+    Snd.sfx.pop?.();
+  }
 }
 
 // Generous screen-space hit test around the egg.
@@ -656,6 +851,11 @@ function eggHit(x, y) {
   return Math.hypot(x - cx, y - cy) < Math.max(70, Math.hypot(x1 - x0, y1 - y0) * 0.6);
 }
 
+const homeToyDefs = () => HOME_TOYS.concat(Shop.decorFor(state));
+function reloadHomeToys() {
+  if (!toys || !home || world !== 'home') return;
+  toys.load(state ? homeToyDefs() : HOME_TOYS, home.resolve);
+}
 function persistSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 1000); }
 async function persist() {
   if (!state) return;

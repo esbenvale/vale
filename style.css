@@ -144,3 +144,32 @@ button { width:100%; margin-top:10px; padding:14px; font-size:1.05rem; font-weig
 .dBtns { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
 .dBtns input { flex:1 1 100%; margin:0; padding:10px; font-size:.9rem; }
 .dBtns button { flex:1; width:auto; margin:0; padding:10px 8px; font-size:.82rem; }
+/* ---- Phase 1: naming, growth, profile ---- */
+#naming { z-index:30; }
+.namingCard { text-align:center; }
+.namingTitle { margin:0 0 4px; letter-spacing:0; font-size:1.35rem; color:var(--accent); }
+.namingCard .sub { margin-bottom:14px; }
+.ghost { background:#2f2763; color:var(--ink); }
+.profileCard { grid-column:1/-1; background:#2f2763; border-radius:14px; padding:14px; text-align:center; }
+.pName { font-size:1.5rem; font-weight:800; letter-spacing:.02em; }
+.pMeta { margin-top:2px; font-weight:600; opacity:.85; }
+.pAge { margin-top:4px; font-size:.8rem; opacity:.7; }
+.pGrow { grid-column:1/-1; height:10px; border-radius:6px; background:rgba(255,255,255,.18); overflow:hidden; }
+.pGrow i { display:block; height:100%; background:var(--accent); border-radius:6px; transition:width .4s; }
+.pNext { grid-column:1/-1; text-align:center; font-size:.8rem; opacity:.8; }
+.pRename { grid-column:1/-1; }
+#actionBar { gap:3px; }
+#actionBar button small { font-size:.52rem; }
+/* ---- Phase 2: progression, shop, mobile polish ---- */
+#wallet { font-size:.82rem; display:flex; gap:4px; align-items:center; }
+#actionBar button { font-size:1.15rem; padding:5px 0; }
+#actionBar button small { font-size:.5rem; letter-spacing:-.01em; }
+#designer { contain:layout paint; }
+#dBody { overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-width:thin; }
+.dchips { scrollbar-width:none; }
+.dchips::-webkit-scrollbar { display:none; }
+.opt small { line-height:1.15; }
+@media (max-width: 480px) {
+  #sheetBody { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  #wallet { padding:5px 9px; font-size:.76rem; }
+}

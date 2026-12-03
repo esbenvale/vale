@@ -4,8 +4,64 @@ export const CONFIG = {
   needFloor: 20,          // needs can never fall below this: no starvation, ever
   maxOfflineHours: 8,     // offline catch-up is capped
   maxEvents: 500,         // raw event log cap (Phase 2 will summarise old events)
-  stages: ['egg', 'baby', 'child', 'teen', 'adult'],
+  stages: ['egg', 'baby', 'juvenile', 'adult', 'elder'],
 };
+
+export const DEFAULT_NAME = 'Pip';
+export const GENDERS = ['female', 'male'];
+export const GROWTH_STAGES = ['baby', 'juvenile', 'adult', 'elder'];
+export const STAGE_INFO = {
+  egg: { label: 'Egg' },
+  baby: { label: 'Baby' },
+  juvenile: { label: 'Juvenile' },
+  adult: { label: 'Adult' },
+  elder: { label: 'Elder' },
+};
+export const GENDER_INFO = {
+  female: { label: 'Female' },
+  male: { label: 'Male' },
+};
+export const GROWTH_STAGE_SECONDS = { baby: 0, juvenile: 600, adult: 1500, elder: 2700 };
+export const GROWTH_STAGE_SCALE = { baby: 0.75, juvenile: 0.95, adult: 1.08, elder: 1.16 };
+
+function randomGender() {
+  return GENDERS[Math.floor(Math.random() * GENDERS.length)];
+}
+
+export function stageForAge(ageSeconds) {
+  const age = Math.max(0, Number(ageSeconds) || 0);
+  let stage = GROWTH_STAGES[0];
+  for (const next of GROWTH_STAGES) {
+    if (age >= GROWTH_STAGE_SECONDS[next]) stage = next;
+  }
+  return stage;
+}
+
+export function growthInfo(ageSeconds) {
+  const age = Math.max(0, Number(ageSeconds) || 0);
+  const stage = stageForAge(age);
+  const i = GROWTH_STAGES.indexOf(stage);
+  const next = GROWTH_STAGES[i + 1] || null;
+  const start = GROWTH_STAGE_SECONDS[stage];
+  const end = next ? GROWTH_STAGE_SECONDS[next] : null;
+  return {
+    age,
+    stage,
+    next,
+    progress: end ? Math.max(0, Math.min(1, (age - start) / (end - start))) : 1,
+    remaining: end ? Math.max(0, end - age) : 0,
+    scale: GROWTH_STAGE_SCALE[stage],
+  };
+}
+
+export function advanceAge(creature, seconds) {
+  if (!creature?.hatched) return false;
+  const before = creature.stage;
+  creature.ageSeconds = Math.max(0, (Number(creature.ageSeconds) || 0) + Math.max(0, seconds || 0));
+  const next = stageForAge(creature.ageSeconds);
+  if (GROWTH_STAGES.indexOf(next) > GROWTH_STAGES.indexOf(before)) creature.stage = next;
+  return creature.stage !== before;
+}
 
 function freshRelationships() {
   return { p1: { bond: 0, greetings: 0 }, p2: { bond: 0, greetings: 0 } };
@@ -23,7 +79,11 @@ export function createState(parentNames, now = Date.now()) {
       ],
     },
     creature: {
+      name: DEFAULT_NAME,
+      nameConfirmed: false,
+      gender: randomGender(),
       stage: 'egg',
+      ageSeconds: 0,
       hatched: false,
       hatchedAt: null,
       needs: { hunger: 80, energy: 80, hygiene: 80, mood: 80, recreation: 80, wellbeing: 80 },
@@ -42,6 +102,16 @@ export function migrate(state) {
   state.flags ??= {};
   state.creature.relationships ??= freshRelationships();
   state.creature.hatchedAt ??= null;
+  if (!GENDERS.includes(state.creature.gender)) state.creature.gender = randomGender();
+  if (typeof state.creature.name !== 'string' || !state.creature.name.trim()) state.creature.name = DEFAULT_NAME;
+  state.creature.name = state.creature.name.trim().slice(0, 16);
+  if (typeof state.creature.nameConfirmed !== 'boolean') state.creature.nameConfirmed = !!state.creature.hatched;
+  state.creature.ageSeconds = Math.max(0, Number(state.creature.ageSeconds) || 0);
+  if (state.creature.hatched) {
+    if (!GROWTH_STAGES.includes(state.creature.stage)) state.creature.stage = stageForAge(state.creature.ageSeconds);
+  } else {
+    state.creature.stage = 'egg';
+  }
   state.version = 2;
   return state;
 }
@@ -87,6 +157,7 @@ export function markHatched(state, now = Date.now()) {
   if (c.hatched) return;
   c.hatched = true;
   c.stage = 'baby';
+  c.ageSeconds = Math.max(0, Number(c.ageSeconds) || 0);
   c.hatchedAt = now;
   state.lastTick = now;
   recordEvent(state, { type: 'hatch', outcome: 'positive' }, now);

@@ -26,11 +26,48 @@ export const BODY_COLORS = {
   mint: 0x8fd8c8, peach: 0xffc29b, lavender: 0xc8b4ff, sky: 0x9cd3ff, sunny: 0xffe28a,
 };
 
+export const PROGRESS = {
+  baseXp: 40, stepXp: 30, curveXp: 8,
+  gemsPerLevel: 1,
+  bonusEvery: 5, bonusStars: 100,
+};
+
+export function xpForLevel(level) {
+  const target = Math.max(1, Math.floor(Number(level) || 1));
+  let total = 0;
+  for (let l = 2; l <= target; l++) {
+    const n = l - 1;
+    total += PROGRESS.baseXp + n * PROGRESS.stepXp + n * n * PROGRESS.curveXp;
+  }
+  return total;
+}
+
+export function levelFromXp(xp) {
+  const value = Math.max(0, Number(xp) || 0);
+  let level = 1;
+  while (level < 60 && value >= xpForLevel(level + 1)) level++;
+  return level;
+}
+
+export function levelInfo(xp) {
+  const value = Math.max(0, Number(xp) || 0);
+  const level = levelFromXp(value);
+  const start = xpForLevel(level), next = xpForLevel(level + 1);
+  return { level, xp: value, start, next, into: value - start, need: next - start, progress: Math.max(0, Math.min(1, (value - start) / (next - start))) };
+}
+
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 
 export function migrateCare(state) {
   const c = state.creature;
   state.wallet ??= { stars: 0, gems: 0, xp: 0 };
+  state.wallet.stars = Math.max(0, Number(state.wallet.stars) || 0);
+  state.wallet.gems = Math.max(0, Number(state.wallet.gems) || 0);
+  state.wallet.xp = Math.max(0, Number(state.wallet.xp) || 0);
+  state.progress ??= {};
+  const current = levelFromXp(state.wallet.xp);
+  if (!Number.isFinite(state.progress.level)) state.progress.level = current;
+  if (!Number.isFinite(state.progress.rewardedLevel)) state.progress.rewardedLevel = Math.max(current, state.progress.level);
   c.prefs ??= { food: {}, activity: {} };
   c.style ??= { body: 'mint', hat: false };
   c.rewardAt ??= {};
@@ -57,6 +94,31 @@ export function reward(state, key) {
   state.wallet.stars += amt;
   state.wallet.xp += Math.round(amt * CARE.xpPerStar);
   return amt;
+}
+
+// Derives the level from total XP and pays any newly reached levels once.
+// Safe to call from the UI tick: progress.level is persisted.
+export function syncProgress(state, now = Date.now()) {
+  if (!state?.wallet) return null;
+  state.progress ??= {};
+  const info = levelInfo(state.wallet.xp);
+  const old = Math.max(1, Math.floor(Number(state.progress.level) || 1));
+  if (info.level <= old) {
+    state.progress.level = old;
+    return null;
+  }
+  let gems = 0, stars = 0;
+  for (let l = old + 1; l <= info.level; l++) {
+    gems += PROGRESS.gemsPerLevel;
+    if (l % PROGRESS.bonusEvery === 0) stars += PROGRESS.bonusStars;
+  }
+  state.progress.level = info.level;
+  state.progress.rewardedLevel = Math.max(Number(state.progress.rewardedLevel) || 1, info.level);
+  state.wallet.gems = (state.wallet.gems || 0) + gems;
+  state.wallet.stars += stars;
+  recordEvent(state, { type: 'level', outcome: 'up', level: info.level, gems, stars }, now);
+  addMemory(state, 'level-' + info.level, { kind: 'milestone', title: `Reached level ${info.level}` }, now);
+  return { ...info, from: old, gained: info.level - old, gems, stars };
 }
 
 // Cooldown-gated rewards (photo, talk) so repeating them is not a farm.

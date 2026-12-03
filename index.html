@@ -8,10 +8,10 @@
 <link rel="stylesheet" href="style.css">
 <script>
 (function () {
-  var V = '11';   // BUMP THIS NUMBER after every update
+  var V = '13';   // BUMP THIS NUMBER after every update
   var base = new URL('./', document.baseURI).href;
   var files = ['js/storage.js','js/audio.js','js/input.js','js/designer.js','js/sim/core.js',
-    'js/sim/care.js','js/sim/explore.js','js/sim/wardrobe.js','js/render/scene.js',
+    'js/sim/care.js','js/sim/explore.js','js/sim/wardrobe.js','js/sim/shop.js','js/render/scene.js',
     'js/render/particles.js','js/render/creature.js','js/render/poses.js','js/render/outfit.js',
     'js/render/hatch.js','js/world/home.js','js/world/nav.js','js/world/toys.js','js/world/maps.js',
     'js/world/build.js','js/world/walker.js','js/world/actions.js'];
@@ -44,10 +44,20 @@
   </div>
 </div>
 
+<div id="naming" class="overlay hidden">
+  <div class="card namingCard">
+    <h2 class="namingTitle">Name your little one</h2>
+    <p class="sub">Give your new friend a name, or skip for now.</p>
+    <label>Name <input id="babyName" maxlength="16" placeholder="Pip" autocomplete="off" spellcheck="false"></label>
+    <button id="nameSave">Save name</button>
+    <button id="nameSkip" class="ghost">Skip for now</button>
+  </div>
+</div>
+
 <div id="hud" class="hidden"><span id="hudText"></span></div>
 <div id="roomLabel" class="hidden"></div>
 <div id="needs" class="hidden"></div>
-<div id="wallet" class="hidden">⭐ <span id="stars">0</span> · 💎 <span id="gems">0</span></div>
+<div id="wallet" class="hidden">Lv <span id="level">1</span> · ⭐ <span id="stars">0</span> · 💎 <span id="gems">0</span></div>
 <div id="bubble" class="hidden"></div>
 <div id="caption"></div>
 <div id="flash"></div>
@@ -70,10 +80,11 @@
   <button data-act="bath"><i>🛁</i><small>Bath</small></button>
   <button data-act="sleep"><i>🛏️</i><small>Sleep</small></button>
   <button data-act="play"><i>🎾</i><small>Play</small></button>
+  <button data-act="jump"><i>⬆️</i><small>Jump</small></button>
+  <button data-act="emote"><i>😊</i><small>Emote</small></button>
   <button data-act="photo"><i>📷</i><small>Photo</small></button>
-  <button data-act="style"><i>👗</i><small>Wardrobe</small></button>
-  <button data-act="album"><i>🖼️</i><small>Album</small></button>
-  <button data-act="map"><i>🗺️</i><small>Maps</small></button>
+  <button data-act="style"><i>👗</i><small>Wear</small></button>
+  <button data-act="more"><i>⋯</i><small>More</small></button>
 </div>
 
 <div id="designer" class="hidden">

@@ -8,6 +8,7 @@ export function createWalker({ creature, input, api, world }) {
   const camPos = new THREE.Vector3(), lookAtV = new THREE.Vector3();
   const cam = { yaw: 0, pitch: 0.42, dist: 4.8 };
   let heading = 0, enabled = false, frozen = false, yOff = 0, manual = false, speedNow = 0, focus = false;
+  let airY = 0, airV = 0;
   const auto = { on: false, x: 0, z: 0, run: false, tol: 0.3, state: 'idle', chk: 0, lastD: 0 };
 
   function enable(v) {
@@ -33,6 +34,7 @@ export function createWalker({ creature, input, api, world }) {
     pos.x = x; pos.z = z;
     if (o.heading != null) heading = o.heading;
     yOff = o.y ?? 0;
+    airY = 0; airV = 0;
     clearAuto();
     creature.root.position.set(x, yOff, z);
     creature.root.rotation.y = heading;
@@ -44,6 +46,12 @@ export function createWalker({ creature, input, api, world }) {
   function freeze(v) {
     frozen = v;
     if (v) { clearAuto(); creature.setMove(0, false); }
+  }
+  function jump() {
+    if (!enabled || frozen || airY > 0.001) return false;
+    airV = 3.5;
+    airY = 0.001;
+    return true;
   }
 
   function update(dt) {
@@ -97,20 +105,27 @@ export function createWalker({ creature, input, api, world }) {
       }
     }
 
+    if (airY > 0 || airV > 0) {
+      airV -= 11 * dt;
+      airY += airV * dt;
+      if (airY <= 0) { airY = 0; airV = 0; }
+    }
+
     speedNow = moved;
     creature.setMove(moved, moved > WALK * 1.15);
-    creature.root.position.set(pos.x, yOff, pos.z);
+    creature.root.position.set(pos.x, yOff + airY, pos.z);
     creature.root.rotation.y = heading;
 
     // Follow camera (closer, and aimed lower so the baby sits above the wardrobe panel)
     const dist = focus ? 3.3 : cam.dist, pitch = focus ? 0.26 : cam.pitch, cp = Math.cos(pitch);
-    lookAtV.set(pos.x, focus ? -0.45 : 0.65 + yOff * 0.5, pos.z);
+    lookAtV.set(pos.x, focus ? -0.45 : 0.65 + yOff * 0.5 + airY * 0.35, pos.z);
     camPos.set(pos.x + Math.sin(cam.yaw) * cp * dist, 0.65 + Math.sin(pitch) * dist, pos.z + Math.cos(cam.yaw) * cp * dist);
     api.goTo(camPos, lookAtV, 9);
   }
 
   return {
-    enable, update, setAuto, clearAuto, autoDone, place, faceCamera, freeze,
+    enable, update, setAuto, clearAuto, autoDone, place, faceCamera, freeze, jump,
+    isAirborne: () => airY > 0.001,
     setFocus(v) { focus = v; },
     manualActive: () => manual,
     isFrozen: () => frozen,
