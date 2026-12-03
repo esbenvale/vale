@@ -676,7 +676,7 @@ boot();
     sheet: (a, b) => sheet(a, b), closeSheet: () => closeSheet(),
     persistSoon: () => persistSoon(), updateNeeds: () => updateNeeds(),
   };
-  Promise.all(['core', 'g1', 'g2', 'g3'].map((f) => import(`./mini/${f}.js?v=${v}`)))
+  Promise.all(['core', 'g1', 'g2'].map((f) => import(`./mini/${f}.js?v=${v}`)))
     .then((mods) => {
       const wait = setInterval(() => {
         if (!(ctx.api && ctx.walker && ctx.actions && ctx.designer && ctx.creature && ctx.poses)) return;
