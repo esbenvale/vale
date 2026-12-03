@@ -1,6 +1,12 @@
 import { recordEvent, addMemory } from './core.js';
 
-export const XP_NEED = { beach: 10, forest: 40, playground: 80, snowland: 140 };
+export const XP_NEED = {
+  city: 0,
+  beach: 10,
+  forest: 40,
+  playground: 80,
+  snowland: 140
+};
 // All reward numbers are configurable here.
 export const REWARD = { normal: { stars: 25, xp: 5 }, hidden: { stars: 100, xp: 15, gems: 3 }, complete: { stars: 150, xp: 20, gems: 5 } };
 
