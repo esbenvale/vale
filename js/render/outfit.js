@@ -205,7 +205,7 @@ export function createOutfit(creature, poses) {
       mesh(new THREE.ConeGeometry(0.17, 0.36, 16), std(0xff6b9a), 0, 0.52, 0.02, hg).rotation.z = 0.12;
       mesh(new THREE.SphereGeometry(0.05, 8, 6), std(0xffd23f), 0.04, 0.72, 0.02, hg);
     } else if (h === 'beanie') {
-      mesh(new THREE.SphereGeometry(0.37, 20, 12, 0, PI * 2, 0, PI * 0.5), std(0x4aa3e8, { side: THREE.DoubleSide }), 0, 0.06, 0, hg).scale.set(1.05, 0.95, 1.02);
+      mesh(new THREE.SphereGeometry(0.43, 24, 16, 0, PI * 2, 0, PI * 0.5), std(0x4aa3e8, { side: THREE.DoubleSide }), 0, 0.04, 0, hg).scale.set(1.08, 0.98, 1.06);
       mesh(new THREE.SphereGeometry(0.07, 10, 8), std(0xffffff), 0, 0.42, 0, hg);
     } else if (h === 'crown') {
       mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.14, 16, 1, true), std(0xffd23f, { side: THREE.DoubleSide, metalness: 0.4 }), 0, 0.4, 0, hg);
