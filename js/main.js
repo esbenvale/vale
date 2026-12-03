@@ -165,13 +165,24 @@ async function boot() {
   api.onError = (e) => showError('frame: ' + (e?.message || e));
 api.setTime(12);
 api.setWeather('clear');
-
   home = buildHome(api.scene);
   nav = createNav(home);
-  curResolve = home.resolve;
-  toys = createToys(api.scene, { sfx: (n) => Snd.sfx[n]?.(), kick: onKick });
+
+  maps = createConnectedMaps(api.scene, home.colliders);
+
+  for (const map of maps.getAll()) {
+    map.group.visible = false;
+  }
+
+  curResolve = maps.resolve;
+
+  toys = createToys(api.scene, {
+    sfx: (n) => Snd.sfx[n]?.(),
+    kick: onKick
+  });
+
   reloadHomeToys();
-  maps = createMaps(api.scene);
+
   particles = createParticles(api.scene);
   items = createItems(api.scene, particles);
   creature = createCreature();
