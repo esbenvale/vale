@@ -81,7 +81,7 @@ export function buildHome(scene) {
   }
 
   // ================= TERRAIN =================
-  const sea = new THREE.Mesh(new THREE.CircleGeometry(160, 48),
+  const sea = new THREE.Mesh(new THREE.CircleGeometry(50, 64),
     new THREE.MeshStandardMaterial({ color: 0x1f4b8f, roughness: 0.35 }));
   sea.rotation.x = -Math.PI / 2; sea.position.y = -0.45; group.add(sea);
   const sand = new THREE.Mesh(new THREE.CircleGeometry(43, 64),
