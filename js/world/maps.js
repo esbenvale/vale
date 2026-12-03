@@ -31,7 +31,7 @@ function scatter(r, n, rmin, rmax, fn, avoid = []) {
   }
 }
 
-const B = const B = {
+const B = {
   city(b, g, r) {
     return buildCity(b, g, r);
   },{
