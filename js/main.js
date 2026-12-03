@@ -208,8 +208,10 @@ api.setWeather('clear');
     hatch.update(dt, t);
     actions.update(dt);             // before the walker so a cancel lands first
     mapAI(dt);
-    walker.update(dt);
-    const cp = creature.root.position;
+walker.update(dt);
+
+const cp = creature.root.position;
+updateRegion(cp.x, cp.z);
     toys.update(dt, t, { x: cp.x, z: cp.z, y: cp.y }, walker.getSpeed());
     if (world !== 'home') items.update(dt, t, cp, onFound);
     if (walker.isEnabled()) {
