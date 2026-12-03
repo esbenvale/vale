@@ -664,3 +664,25 @@ async function persist() {
 }
 
 boot();
+// ---- Mini-games hook (Chunk 6) ----
+(() => {
+  const v = new URL(import.meta.url).searchParams.get('v') || String(Date.now());
+  const ctx = {
+    THREE, Sim, Care, Snd, MAPS, ui,
+    get state() { return state; }, get api() { return api; }, get creature() { return creature; },
+    get poses() { return poses; }, get walker() { return walker; }, get actions() { return actions; },
+    get particles() { return particles; }, get world() { return world; }, get curMap() { return curMap; },
+    get travelling() { return travelling; }, get held() { return held; }, get designer() { return designer; },
+    sheet: (a, b) => sheet(a, b), closeSheet: () => closeSheet(),
+    persistSoon: () => persistSoon(), updateNeeds: () => updateNeeds(),
+  };
+  Promise.all(['core', 'g1', 'g2', 'g3'].map((f) => import(`./mini/${f}.js?v=${v}`)))
+    .then((mods) => {
+      const wait = setInterval(() => {
+        if (!(ctx.api && ctx.walker && ctx.actions && ctx.designer && ctx.creature && ctx.poses)) return;
+        clearInterval(wait);
+        mods[0].install(ctx, mods.slice(1).map((m) => m.default));
+      }, 300);
+    })
+    .catch((e) => showError('minigames: ' + ((e && e.message) || e)));
+})();
