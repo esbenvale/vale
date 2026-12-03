@@ -482,7 +482,8 @@ function enterWorld(id) {
     reloadHomeToys();
     walker.place(0, -8.5, { heading: 0 });
     actions.setActive(true);
-    api.setWeather(pickWeather());
+        api.setTime(id === 'city' ? 12 : 'real');
+    api.setWeather(id === 'city' ? 'clear' : (MAPS[id].weather || pickWeather()));
     $('hot').classList.add('hidden');
     $('roomLabel').textContent = 'Garden';
   } else {
