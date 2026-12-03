@@ -31,7 +31,9 @@ function scatter(r, n, rmin, rmax, fn, avoid = []) {
   }
 }
 
-const B = {
+const B = city(b, g, r) {
+  return buildCity(b, g, r);
+},{
   beach(b, g, r) {
     disc(g, 160, 0x2a8fc7, -0.45); disc(g, 35, 0x7fe0e8, -0.3); disc(g, 29.5, 0xeed9a0, 0);
     const foam = new THREE.Mesh(new THREE.RingGeometry(29.2, 30.4, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 }));
