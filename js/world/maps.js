@@ -121,6 +121,25 @@ const B = {
       { kind: 'snowball', x: 2, z: 4 }, { kind: 'snowball', x: -2, z: 5 }, { kind: 'snowball', x: 1, z: 7 }, { kind: 'snowball', x: -3, z: 7 },
       { kind: 'snowball', x: 4, z: 5 }, { kind: 'snowball', x: 0, z: 9 }, { kind: 'sled', color: 0xe84a5f, x: 3, z: 2 }, { kind: 'teddy', color: 0xb8793f, x: -4, z: 3 }] };
   },
+  city: {
+  name: 'Vale City',
+  emoji: '🌆',
+  xp: 0,
+  ox: 800,
+  oz: 0,
+  rad: 78,
+  weather: null,
+  items: [
+    ['ticket', '🎟️', 'City pass'],
+    ['coffee', '☕', 'Cafe token'],
+    ['star', '⭐', 'Golden star'],
+    ['flower', '🌷', 'City flower'],
+    ['gem', '💎', 'Lost gem'],
+    ['key', '🔑', 'Old key'],
+    ['crown', '👑', 'Tiny crown'],
+    ['trophy', '🏆', 'City trophy']
+  ]
+},
 };
 
 export function createMaps(scene) {
