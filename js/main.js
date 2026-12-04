@@ -474,7 +474,8 @@ function onKick() {
   Care.boost(state, 'recreation', 0.4);
   if (Math.random() < 0.12) creature.react('giggle');
 }
-// ---------- maps: travel, treasures, away-from-home autonomy ----------
+
+// ---------- maps: travel, treasures, connected-world regions ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function travel(id) {
@@ -530,8 +531,7 @@ function updateRegion(x, z) {
   }
 }
 
-// Switch activities without teleporting or hiding scenery.
-function enterWorld(id, teleport = false) {
+function enterWorld(id, teleport = true) {
   if (id !== 'home' && !maps.get(id)) return;
 
   aiGoal = null;
@@ -541,14 +541,12 @@ function enterWorld(id, teleport = false) {
   world = id;
   api.setTime(12);
 
-  // The entire connected world remains visible.
   home.group.visible = true;
 
   for (const map of maps.getAll()) {
     map.group.visible = true;
   }
 
-  // One collision resolver covers the complete world.
   curResolve = maps.resolve;
 
   if (id === 'home') {
@@ -595,58 +593,6 @@ function enterWorld(id, teleport = false) {
   persistSoon();
 }
 
-
-function enterWorld(id) {
-  aiGoal = null;
-  aiT = 0;
-  items.clear();
-
-  if (curMap) curMap.group.visible = false;
-
-  world = id;
-  api.setTime(12);
-
-  if (id === 'home') {
-    curMap = null;
-    home.group.visible = true;
-    curResolve = home.resolve;
-
-    reloadHomeToys();
-    walker.place(0, -8.5, { heading: 0 });
-    actions.setActive(true);
-
-    api.setWeather('clear');
-
-    $('hot').classList.add('hidden');
-    $('roomLabel').textContent = 'Garden';
-  } else {
-    curMap = maps.get(id);
-    home.group.visible = false;
-    curMap.group.visible = true;
-    curResolve = curMap.resolve;
-
-    toys.load(curMap.toys, curMap.resolve);
-    walker.place(curMap.spawn[0], curMap.spawn[1], { heading: 0 });
-    actions.setActive(false);
-
-    api.setWeather(MAPS[id].weather || 'clear');
-
-    const round = Explore.getRound(state, id);
-    items.load(curMap, round, MAPS[id].items);
-
-    $('hot').textContent = '🏠 Home';
-    $('hot').classList.remove('hidden');
-    $('roomLabel').textContent = `${MAPS[id].emoji} ${MAPS[id].name}`;
-
-    ui.toast(
-      round.found.length >= 8
-        ? 'All treasures found here! 🎉'
-        : `${MAPS[id].emoji} Find the treasures! ${8 - round.found.length} left (3 are hidden ✨)`
-    );
-  }
-
-  persistSoon();
-}
 
 function onFound(idx) {
   const r = Explore.collect(state, world, idx, MAPS[world].items);
