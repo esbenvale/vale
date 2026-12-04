@@ -479,16 +479,12 @@ function onKick() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function travel(id) {
-  
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function travel(id) {
   if (travelling || id === world || !walker.isEnabled()) return;
 
   if (id !== 'home' && !Explore.unlocked(state, id, UNLOCK_ALL)) {
     ui.toast(`🔒 ${MAPS[id].name} needs ${Explore.XP_NEED[id]} XP`);
     return;
-  }
+      }
 
   travelling = true;
   actions.cancel();
