@@ -1,81 +1,116 @@
+
 import * as THREE from 'three';
 import { MAPS, createMaps } from './maps.js';
 import { makeWorldResolver } from './build.js';
 
-const BOUNDS = {
-  x1: -150,
-  x2: 150,
-  z1: -65,
-  z2: 305
-};
+const BOUNDS = { x1: -145, x2: 145, z1: -70, z2: 190 };
 
 const CENTRES = {
-  beach: [95, 0],
-  forest: [-95, 0],
-  playground: [0, 95],
-  snowland: [100, 95],
-  city: [0, 220]
+  beach: [94, -2],
+  forest: [-94, -2],
+  playground: [-62, 126],
+  snowland: [62, 126],
+  city: [0, 64]
 };
 
 const PATHS = [
-  [[0, -4], [0, -15], [0, -28], [0, -40], [15, -40], [30, -35], [45, -25], [60, -15], [75, -5]],
-  [[-4, 0], [-18, 0], [-32, 0], [-46, 0], [-60, 0], [-75, 0]],
-  [[4, 0], [18, 0], [32, 0], [46, 0], [60, 0], [75, 0]],
-  [[0, 4], [0, 18], [0, 32], [0, 46], [0, 60], [0, 75]],
-  [[0, 75], [12, 86], [28, 95], [45, 95], [62, 95], [80, 95]],
-  [[80, 95], [95, 110], [100, 130], [80, 145], [55, 160], [30, 175], [10, 195], [0, 210]],
-  [[-75, 0], [-88, 15], [-95, 32], [-95, 50], [-95, 68]],
-  [[-95, 68], [-80, 82], [-60, 95], [-40, 95], [-20, 95]]
+  [[0, -9], [0, -4], [0, 4], [0, 13]],
+  [[-5, 8], [-20, 4], [-36, 0], [-52, -1], [-68, -2], [-82, -2]],
+  [[5, 8], [20, 4], [36, 0], [52, -1], [68, -2], [82, -2]],
+  [[-42, 108], [-50, 116], [-56, 122], [-62, 126]],
+  [[42, 108], [50, 116], [56, 122], [62, 126]],
+  [[0, 105], [0, 116], [0, 128]]
 ];
+
+function islandShape() {
+  const s = new THREE.Shape();
+  s.moveTo(-76, -130);
+  s.bezierCurveTo(-115, -118, -143, -83, -139, -42);
+  s.bezierCurveTo(-151, -8, -132, 28, -111, 45);
+  s.bezierCurveTo(-129, 82, -108, 119, -75, 132);
+  s.bezierCurveTo(-48, 151, -15, 132, 7, 142);
+  s.bezierCurveTo(43, 155, 78, 137, 92, 111);
+  s.bezierCurveTo(132, 96, 147, 59, 130, 27);
+  s.bezierCurveTo(145, -9, 125, -47, 104, -58);
+  s.bezierCurveTo(99, -102, 62, -132, 22, -126);
+  s.bezierCurveTo(-15, -145, -48, -119, -76, -130);
+  return s;
+}
 
 function makeGround(scene) {
   const group = new THREE.Group();
 
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(
-      BOUNDS.x2 - BOUNDS.x1,
-      BOUNDS.z2 - BOUNDS.z1
-    ),
+  const ocean = new THREE.Mesh(
+    new THREE.PlaneGeometry(650, 650),
     new THREE.MeshStandardMaterial({
-      color: 0x78bd70,
-      roughness: 1
+      color: 0x287fa8, roughness: 0.72, metalness: 0.04
     })
   );
+  ocean.rotation.x = -Math.PI / 2;
+  ocean.position.set(0, -1.05, 55);
+  ocean.receiveShadow = true;
+  group.add(ocean);
 
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, -0.62, (BOUNDS.z1 + BOUNDS.z2) / 2);
-  ground.receiveShadow = true;
-  group.add(ground);
+  const shape = islandShape();
 
-  const pathMaterial = new THREE.MeshStandardMaterial({
-    color: 0xd9c69b,
-    roughness: 1
+  const sand = new THREE.Mesh(
+    new THREE.ShapeGeometry(shape, 24),
+    new THREE.MeshStandardMaterial({ color: 0xd8c18d, roughness: 1 })
+  );
+  sand.rotation.x = -Math.PI / 2;
+  sand.position.set(0, -0.78, 55);
+  sand.scale.set(1.035, 1.035, 1);
+  sand.receiveShadow = true;
+  group.add(sand);
+
+  const grass = new THREE.Mesh(
+    new THREE.ShapeGeometry(shape, 24),
+    new THREE.MeshStandardMaterial({ color: 0x6eaa65, roughness: 1 })
+  );
+  grass.rotation.x = -Math.PI / 2;
+  grass.position.set(0, -0.62, 55);
+  grass.receiveShadow = true;
+  group.add(grass);
+
+  const pathMat = new THREE.MeshStandardMaterial({
+    color: 0xc9b58e, roughness: 1
   });
 
   for (const path of PATHS) {
     for (let i = 0; i < path.length - 1; i++) {
       const [x1, z1] = path[i];
       const [x2, z2] = path[i + 1];
-
-      const dx = x2 - x1;
-      const dz = z2 - z1;
+      const dx = x2 - x1, dz = z2 - z1;
       const length = Math.hypot(dx, dz);
-
       const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(length + 1.5, 0.035, 3.2),
-        pathMaterial
+        new THREE.BoxGeometry(length + 1.2, 0.045, 3.4),
+        pathMat
       );
-
-      mesh.position.set(
-        (x1 + x2) / 2,
-        -0.48,
-        (z1 + z2) / 2
-      );
-
+      mesh.position.set((x1 + x2) / 2, -0.48, (z1 + z2) / 2);
       mesh.rotation.y = -Math.atan2(dz, dx);
       mesh.receiveShadow = true;
       group.add(mesh);
     }
+  }
+
+  const rockMat = new THREE.MeshStandardMaterial({
+    color: 0x78827a, roughness: 1
+  });
+
+  for (const [x, z, scale] of [
+    [-118, -38, 1.1], [-128, 18, 0.9], [-98, 111, 1],
+    [112, -43, 1], [126, 12, 1.1], [100, 113, 0.9],
+    [-30, 143, 0.8], [43, 145, 0.85]
+  ]) {
+    const rock = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(3.2 * scale, 0),
+      rockMat
+    );
+    rock.position.set(x, -0.05, z);
+    rock.scale.set(1.5, 0.65, 1);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    group.add(rock);
   }
 
   scene.add(group);
@@ -85,10 +120,7 @@ function makeGround(scene) {
 function reduceIslandWater(map) {
   map.group.traverse((obj) => {
     if (!obj.isMesh || !obj.geometry) return;
-
-    const radius = obj.geometry.parameters?.radius;
-
-    if (radius === 160) {
+    if (obj.geometry.parameters?.radius === 160) {
       obj.scale.setScalar(0.24);
     }
   });
@@ -98,36 +130,26 @@ function makeRegionLabel(scene, name, x, z, emoji) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
-
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, 512, 128);
-
   ctx.fillStyle = 'rgba(20,35,45,0.72)';
   ctx.beginPath();
   ctx.roundRect(8, 8, 496, 112, 28);
   ctx.fill();
-
   ctx.font = 'bold 44px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = '#fff';
   ctx.fillText(`${emoji}  ${name}`, 256, 64);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: texture,
-      transparent: true,
-      depthWrite: false
-    })
-  );
-
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture, transparent: true, depthWrite: false
+  }));
   sprite.position.set(x, 8, z);
   sprite.scale.set(13, 3.25, 1);
   scene.add(sprite);
-
   return sprite;
 }
 
@@ -136,6 +158,7 @@ export function createConnectedMaps(scene, homeColliders = []) {
     MAPS[id].ox = centre[0];
     MAPS[id].oz = centre[1];
   }
+  MAPS.city.rad = 70;
 
   const original = createMaps(scene);
   const regions = {};
@@ -145,25 +168,30 @@ export function createConnectedMaps(scene, homeColliders = []) {
   for (const id of Object.keys(CENTRES)) {
     const map = original.get(id);
     if (!map) continue;
-
     reduceIslandWater(map);
-
     regions[id] = map;
     colliders.push(...map.colliders);
-
     labels.push(
-      makeRegionLabel(
-        scene,
-        map.def.name,
-        map.cx,
-        map.cz,
-        map.def.emoji
-      )
+      makeRegionLabel(scene, map.def.name, map.cx, map.cz, map.def.emoji)
     );
   }
 
   const ground = makeGround(scene);
-  const resolve = makeWorldResolver(colliders, BOUNDS);
+  const baseResolve = makeWorldResolver(colliders, BOUNDS);
+
+  const resolve = (p, radius) => {
+    const cx = 0, cz = 5;
+    const rx = 137 - radius, rz = 128 - radius;
+    const dx = (p.x - cx) / rx;
+    const dz = (p.z - cz) / rz;
+    const distance = Math.hypot(dx, dz);
+
+    if (distance > 1) {
+      p.x = cx + (p.x - cx) / distance;
+      p.z = cz + (p.z - cz) / distance;
+    }
+    baseResolve(p, radius);
+  };
 
   function get(id) {
     return regions[id] || null;
@@ -178,17 +206,12 @@ export function createConnectedMaps(scene, homeColliders = []) {
     let bestDistance = Infinity;
 
     for (const [id, map] of Object.entries(regions)) {
-      const distance = Math.hypot(
-        x - map.cx,
-        z - map.cz
-      );
-
-      if (distance <= map.rad + 5 && distance < bestDistance) {
+      const distance = Math.hypot(x - map.cx, z - map.cz);
+      if (distance <= map.rad && distance < bestDistance) {
         best = id;
         bestDistance = distance;
       }
     }
-
     return best;
   }
 
@@ -199,7 +222,6 @@ export function createConnectedMaps(scene, homeColliders = []) {
 
   function dispose() {
     scene.remove(ground);
-
     for (const label of labels) {
       scene.remove(label);
       label.material.map?.dispose();
@@ -208,15 +230,7 @@ export function createConnectedMaps(scene, homeColliders = []) {
   }
 
   return {
-    get,
-    getAll,
-    getRegion: regionAt,
-    regionAt,
-    spawn,
-    resolve,
-    colliders,
-    regions,
-    bounds: BOUNDS,
-    dispose
+    get, getAll, getRegion: regionAt, regionAt, spawn, resolve,
+    colliders, regions, bounds: BOUNDS, dispose
   };
 }
