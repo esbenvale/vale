@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{background:#14102b;color:#f4f1ff;font:12px/1.5 monospace;padding:10px;white-space:pre-wrap}.ok{color:#7dffb0}.bad{color:#ff8a8a}.w{color:#ffd23f}</style></head>
+<body><div id="o">Running…</div>
+<script type="module">
+const o = document.getElementById('o'), L = [], V = [];
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const log = (c, m) => { L.push(`<span class="${c}">${esc(m)}</span>`); o.innerHTML = L.join('\n'); };
+const X = Date.now();
+const get = async (u) => { const r = await fetch(u + (u.includes('?') ? '&' : '?') + 'x=' + X, { cache: 'no-store' }); if (!r.ok) throw new Error(u + ' HTTP ' + r.status); return r.text(); };
+
+// ---- bracket scanner (handles comments, strings, templates, regex) ----
+function scan(src) {
+  const st = [], mism = [], decl = [], CL = { '{': '}', '(': ')', '[': ']' };
+  let i = 0, line = 1, last = '', col0 = true;
+  const n = src.length;
+  const tpl = () => {
+    while (i < n) {
+      const c = src[i];
+      if (c === '\\') { i += 2; continue; }
+      if (c === '\n') line++;
+      if (c === '`') { i++; return; }
+      if (c === '$' && src[i + 1] === '{') { st.push({ c: '${', line }); i += 2; return; }
+      i++;
+    }
+  };
+  while (i < n) {
+    const c = src[i], d = src[i + 1];
+    if (c === '\n') { line++; i++; col0 = true; continue; }
+    if (col0) {
+      col0 = false;
+      if (st.length && /^(function |async function |const |let |export |import )/.test(src.slice(i, i + 15))) {
+        const t = st[st.length - 1];
+        decl.push({ line, open: t.c, openLine: t.line });
+      }
+    }
+    if (c === ' ' || c === '\t' || c === '\r') { i++; continue; }
+    if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+    if (c === '/' && d === '*') { i += 2; while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { if (src[i] === '\n') line++; i++; } i += 2; continue; }
+    if (c === '"' || c === "'") { i++; while (i < n && src[i] !== c && src[i] !== '\n') { if (src[i] === '\\') i++; i++; } i++; last = c; continue; }
+    if (c === '`') { i++; tpl(); last = '`'; continue; }
+    if (c === '/' && (last === '' || '(,=:[!&|?{};+-*%<>~^'.includes(last))) {
+      i++; let cls = false;
+      while (i < n && src[i] !== '\n') { const r = src[i]; if (r === '\\') i++; else if (r === '[') cls = true; else if (r === ']') cls = false; else if (r === '/' && !cls) break; i++; }
+      i++; while (/[a-z]/.test(src[i] || '')) i++;
+      last = '/'; continue;
+    }
+    if (CL[c]) st.push({ c, line });
+    else if (c === '}' || c === ')' || c === ']') {
+      const t = st[st.length - 1];
+      if (t && t.c === '${' && c === '}') { st.pop(); i++; tpl(); last = '`'; continue; }
+      if (!t || CL[t.c] !== c) mism.push({ line, c, want: t ? CL[t.c] : 'nothing', openLine: t ? t.line : 0 });
+      else st.pop();
+    }
+    last = c; i++;
+  }
+  return { st, mism, decl };
+}
+
+// ---- A) brackets in the deployed main.js ----
+log('w', 'A) BRACKETS in js/main.js');
+try {
+  const src = await get('js/main.js'), lines = src.split('\n');
+  const T = (n) => (lines[n - 1] || '').trim().slice(0, 70);
+  const r = scan(src);
+  log('ok', `${lines.length} lines. Last lines: ${lines.slice(-3).map((s) => s.trim().slice(0, 30)).join(' | ')}`);
+  r.mism.slice(0, 3).forEach((m) => { log('bad', `✗ line ${m.line}: found "${m.c}" but expected "${m.want}" (opener at line ${m.openLine}) → ${T(m.line)}`); V.push(`main.js mismatched bracket at line ${m.line}`); });
+  r.decl.slice(0, 2).forEach((d) => { log('bad', `✗ line ${d.line} starts a new top-level declaration, but "${d.open}" from line ${d.openLine} is still open → the missing closer belongs just before line ${d.line}. Line ${d.openLine}: ${T(d.openLine)}`); V.push(`main.js: missing closer before line ${d.line} (open since line ${d.openLine})`); });
+  r.st.slice(-3).forEach((s) => { log('bad', `✗ still open at the end of the file: "${s.c}" from line ${s.line} → ${T(s.line)}`); V.push(`main.js: "${s.c}" from line ${s.line} never closed`); });
+  if (!r.mism.length && !r.st.length) log('ok', '✓ brackets balanced');
+} catch (e) { log('bad', e.message); V.push(e.message); }
+
+// ---- B) maps.js on both branches ----
+log('w', '\nB) maps.js ON EACH BRANCH');
+const raw = 'https://raw.githubusercontent.com/esbenvale/vale/';
+for (const br of ['main', 'vale-overhaul']) {
+  try {
+    const t = await get(raw + br + '/js/world/maps.js');
+    const has = ['getAll', 'regionAt', 'spawn', 'resolve'].map((k) => k + ':' + (t.includes(k) ? 'yes' : 'NO')).join(' ');
+    log(has.includes('NO') ? 'bad' : 'ok', `${br}: ${t.length} chars | ${(t.match(/export function createMaps[^\n]*/) || ['no createMaps'])[0]} | ${has}`);
+  } catch (e) { log('bad', `${br}: ${e.message}`); }
+}
+
+// ---- C) files + commits on the PR branch ----
+log('w', '\nC) FILES under js/ and latest commits on vale-overhaul');
+try {
+  const j = JSON.parse(await get('https://api.github.com/repos/esbenvale/vale/git/trees/vale-overhaul?recursive=1'));
+  log('ok', j.tree.filter((x) => x.type === 'blob' && /^(js\/|index\.html)/.test(x.path)).map((x) => `${x.path} (${x.size})`).join('\n'));
+  const c = JSON.parse(await get('https://api.github.com/repos/esbenvale/vale/commits?sha=vale-overhaul&per_page=6'));
+  c.forEach((x) => log('ok', `${x.commit.author.date.slice(0, 16)}  ${x.commit.message.split('\n')[0].slice(0, 70)}`));
+} catch (e) { log('bad', e.message); }
+
+// ---- D) how main.js uses maps ----
+log('w', '\nD) maps usage in main.js');
+try {
+  const src = await get('js/main.js');
+  const used = [...new Set([...src.matchAll(/\bmaps\.(\w+)/g)].map((m) => m[1]))];
+  log('ok', 'maps.* used: ' + used.join(', '));
+  src.split('\n').forEach((ln, i) => { if (/createMaps\(|world\/maps/.test(ln)) log('ok', `line ${i + 1}: ${ln.trim().slice(0, 90)}`); });
+} catch (e) { log('bad', e.message); }
+
+log('w', '\nVERDICT');
+if (!V.length) log('ok', 'nothing flagged');
+[...new Set(V)].forEach((v) => log('bad', '→ ' + v));
+</script></body></html>
