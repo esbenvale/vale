@@ -8,24 +8,143 @@ function star(g, cx, cy, r) {
   for (let i = 0; i < 10; i++) { const a = -PI / 2 + (i * PI) / 5, d = i % 2 ? r * 0.45 : r; g.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d); }
   g.closePath(); g.fill();
 }
+
 function tex(kind, c1, c2) {
-  const k = kind + c1 + c2;
-  if (cache.has(k)) return cache.get(k);
+  const aliases = {
+    polka: 'dots',
+    'polka-dots': 'dots',
+    checkerboard: 'checks',
+    checkers: 'checks',
+    star: 'stars',
+    paw: 'paws',
+    'paw-prints': 'paws',
+    wave: 'waves',
+  };
+  kind = aliases[kind] || kind;
+
+  const key = `${kind}:${c1}:${c2}`;
+  if (cache.has(key)) return cache.get(key);
+
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = c1; g.fillRect(0, 0, 128, 128); g.fillStyle = c2; g.strokeStyle = c2; g.lineWidth = 9;
-  if (kind === 'stripes') for (let y = 0; y < 128; y += 32) g.fillRect(0, y, 128, 16);
-  else if (kind === 'dots') for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.beginPath(); g.arc(16 + x * 32 + (y % 2) * 16, 16 + y * 32, 8, 0, 6.3); g.fill(); }
-  else if (kind === 'checks') for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if ((x + y) % 2 === 0) g.fillRect(x * 32, y * 32, 32, 32);
-  else if (kind === 'stars') for (const [x, y] of [[32, 32], [96, 32], [32, 96], [96, 96]]) star(g, x, y, 18);
-  else if (kind === 'zigzag') { g.beginPath(); for (let row = 0; row < 2; row++) { g.moveTo(0, 32 + row * 64); for (let x = 16; x <= 128; x += 16) g.lineTo(x, 32 + row * 64 + ((x / 16) % 2 ? 12 : 0)); } g.stroke(); }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1.5); t.colorSpace = THREE.SRGBColorSpace;
-  cache.set(k, t);
-  return t;
-}
 
+  g.fillStyle = c1;
+  g.fillRect(0, 0, 128, 128);
+  g.fillStyle = c2;
+  g.strokeStyle = c2;
+  g.lineWidth = 8;
+
+  function heart(x, y, size) {
+    g.save();
+    g.translate(x, y);
+    g.scale(size / 20, size / 20);
+    g.beginPath();
+    g.moveTo(0, 8);
+    g.bezierCurveTo(-22, -5, -12, -20, 0, -8);
+    g.bezierCurveTo(12, -20, 22, -5, 0, 8);
+    g.fill();
+    g.restore();
+  }
+
+  function paw(x, y) {
+    g.beginPath();
+    g.ellipse(x, y + 7, 10, 8, 0, 0, Math.PI * 2);
+    g.fill();
+    for (const [dx, dy] of [[-10, -7], [-3, -13], [5, -13], [12, -7]]) {
+      g.beginPath();
+      g.arc(x + dx, y + dy, 4, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
+  function star(x, y, radius) {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const r = i % 2 ? radius * 0.45 : radius;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (i === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.closePath();
+    g.fill();
+  }
+
+  if (kind === 'stripes') {
+    for (let y = 0; y < 128; y += 32) g.fillRect(0, y, 128, 15);
+  } else if (kind === 'dots') {
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) {
+        g.beginPath();
+        g.arc(16 + x * 32 + (y % 2) * 16, 16 + y * 32, 8, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  } else if (kind === 'checks') {
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) {
+        if ((x + y) % 2 === 0) g.fillRect(x * 32, y * 32, 32, 32);
+      }
+    }
+  } else if (kind === 'stars') {
+    for (const [x, y] of [[32, 32], [96, 32], [32, 96], [96, 96]]) star(x, y, 17);
+  } else if (kind === 'zigzag') {
+    g.beginPath();
+    for (let row = 0; row < 3; row++) {
+      const baseY = 12 + row * 48;
+      g.moveTo(0, baseY);
+      for (let x = 16; x <= 128; x += 16) {
+        g.lineTo(x, baseY + (x / 16 % 2 ? 12 : -12));
+      }
+    }
+    g.stroke();
+  } else if (kind === 'hearts') {
+    for (const [x, y] of [[32, 32], [96, 32], [32, 96], [96, 96]]) heart(x, y, 20);
+  } else if (kind === 'clouds') {
+    for (const [x, y] of [[32, 32], [96, 32], [32, 96], [96, 96]]) {
+      g.beginPath();
+      g.arc(x - 10, y + 2, 9, Math.PI * 0.5, Math.PI * 1.5);
+      g.arc(x, y - 5, 12, Math.PI, 0);
+      g.arc(x + 11, y + 2, 9, Math.PI * 1.5, Math.PI * 0.5);
+      g.closePath();
+      g.fill();
+    }
+  } else if (kind === 'paws') {
+    for (const [x, y] of [[32, 32], [96, 32], [32, 96], [96, 96]]) paw(x, y);
+  } else if (kind === 'diamonds') {
+    for (let y = 16; y < 128; y += 32) {
+      for (let x = 16; x < 128; x += 32) {
+        g.beginPath();
+        g.moveTo(x, y - 11);
+        g.lineTo(x + 9, y);
+        g.lineTo(x, y + 11);
+        g.lineTo(x - 9, y);
+        g.closePath();
+        g.fill();
+      }
+    }
+  } else if (kind === 'waves') {
+    g.beginPath();
+    for (let row = 0; row < 4; row++) {
+      const y = row * 36 + 12;
+      for (let x = 0; x <= 128; x += 2) {
+        const py = y + Math.sin((x / 128) * Math.PI * 4) * 9;
+        if (x === 0) g.moveTo(x, py);
+        else g.lineTo(x, py);
+      }
+    }
+    g.stroke();
+  }
+
+  const texture = new THREE.CanvasTexture(c);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 1.5);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, texture);
+  return texture;
+}
 export function createOutfit(creature, poses) {
   const P = creature.parts, rig = P.rig, head = P.head;
   const body = P.body || rig.children[0], belly = P.belly || rig.children[1];
@@ -86,7 +205,7 @@ export function createOutfit(creature, poses) {
       mesh(new THREE.ConeGeometry(0.17, 0.36, 16), std(0xff6b9a), 0, 0.52, 0.02, hg).rotation.z = 0.12;
       mesh(new THREE.SphereGeometry(0.05, 8, 6), std(0xffd23f), 0.04, 0.72, 0.02, hg);
     } else if (h === 'beanie') {
-      mesh(new THREE.SphereGeometry(0.37, 20, 12, 0, PI * 2, 0, PI * 0.5), std(0x4aa3e8, { side: THREE.DoubleSide }), 0, 0.06, 0, hg).scale.set(1.05, 0.95, 1.02);
+      mesh(new THREE.SphereGeometry(0.43, 24, 16, 0, PI * 2, 0, PI * 0.5), std(0x4aa3e8, { side: THREE.DoubleSide }), 0, 0.04, 0, hg).scale.set(1.08, 0.98, 1.06);
       mesh(new THREE.SphereGeometry(0.07, 10, 8), std(0xffffff), 0, 0.42, 0, hg);
     } else if (h === 'crown') {
       mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.14, 16, 1, true), std(0xffd23f, { side: THREE.DoubleSide, metalness: 0.4 }), 0, 0.4, 0, hg);

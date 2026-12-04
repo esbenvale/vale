@@ -133,15 +133,11 @@ export function createScene(canvas) {
   const white = new THREE.Color(0xffffff), snowHor = new THREE.Color(0xdbe6f3), snowTop = new THREE.Color(0xb7c6da);
   const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), lightDir = new THREE.Vector3();
   const wx = { cover: 0.35, dim: 0, rain: 0, snow: 0 };
-  let wxT = WX.clear, wxName = 'clear', timeMode = 'real';
-  const qh = new URLSearchParams(location.search).get('hour');
+  let wxT = WX.clear, wxName = 'clear', timeMode = 12;
 
-  function hourNow() {
-    if (qh !== null && !isNaN(+qh)) return ((+qh % 24) + 24) % 24;
-    if (typeof timeMode === 'number') return timeMode;
-    const d = new Date();
-    return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
-  }
+function hourNow() {
+  return 12;
+}
   function sample(h) {
     let i = 0;
     while (i < KEYS.length - 2 && h >= KEYS[i + 1].h) i++;
@@ -292,7 +288,7 @@ export function createScene(canvas) {
   Object.assign(api, {
     scene, camera, renderer, goTo, shake, pick, pickHit, follow,
     onFrame: (fn) => updaters.push(fn),
-    setTime: (m) => { timeMode = m; },
+    setTime: () => { timeMode = 12; },
     setWeather: (n) => { wxName = WX[n] ? n : 'clear'; wxT = WX[wxName]; },
     getWeather: () => wxName,
     getHour: hourNow,

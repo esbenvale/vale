@@ -32,6 +32,9 @@ const K = {
   teddy:    { r: 0.28, fr: 6.0,  bounce: 0.2,  push: 0.7,  wobble: true, snd: 'squeak' },
   sled:     { r: 0.38, fr: 0.55, bounce: 0.3,  push: 1.0,  face: true,   snd: 'click'  },
   tubduck:  { r: 0.13, tub: true, snd: 'squeak' },
+  plant:    { r: 0.22, static: true, snd: 'squeak' },
+  lamp:     { r: 0.18, static: true, snd: 'click' },
+  rug:      { r: 0,    static: true, snd: 'pop' },
 };
 
 function build(kind, color = 0xffffff) {
@@ -75,6 +78,23 @@ function build(kind, color = 0xffffff) {
     add(S(0.13, 0xffd23f), 0, 0.13, 0);
     add(S(0.085, 0xffd23f), 0, 0.27, 0.08);
     add(B(0.06, 0.03, 0.06, 0xff8c1a), 0, 0.26, 0.16);
+  } else if (kind === 'plant') {
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.24, 12), std(0xc46f4a)), 0, 0.12, 0);
+    add(S(0.13, 0x3f9d63), -0.08, 0.36, 0.02);
+    add(S(0.11, 0x58b978), 0.09, 0.42, 0);
+    add(S(0.09, 0x2f8552), 0, 0.52, 0.03);
+    add(S(0.07, 0x7ad293), -0.1, 0.52, -0.02);
+  } else if (kind === 'lamp') {
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.08, 14), std(0x6a4a3a)), 0, 0.04, 0);
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.62, 10), std(0x8a6a4a)), 0, 0.35, 0);
+    add(new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.28, 16, 1, true), std(0xffdd9a, { emissive: 0xffb84d, emissiveIntensity: 0.7 })), 0, 0.78, 0);
+  } else if (kind === 'rug') {
+    const rug = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.035, 28), std(color, { roughness: 0.9 }));
+    rug.receiveShadow = true;
+    add(rug, 0, 0.018, 0);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.028, 6, 32), std(0xfff0c8, { roughness: 0.9 }));
+    ring.rotation.x = Math.PI / 2;
+    add(ring, 0, 0.04, 0);
   }
   return g;
 }
@@ -98,13 +118,14 @@ export function createToys(scene, hooks = {}) {
       if (!k) continue;
       const mesh = build(d.kind, d.color);
       const o = {
-        id: uid++, kind: d.kind, k, mesh,
+        id: uid++, kind: d.kind, k, mesh, static: !!k.static,
         p: new THREE.Vector3(d.x, 0, d.z), v: new THREE.Vector3(),
         h: 0, vy: 0, cool: 0, yaw: 0, bounds: d.bounds,
         idle: 3 + Math.random() * 8,
       };
       mesh.userData.toy = o;
       mesh.position.set(d.x, 0, d.z);
+      if (o.static) mesh.traverse((n) => { if (n.isMesh) n.castShadow = n.geometry.type !== 'CylinderGeometry' || n.geometry.parameters.height > 0.1; });
       scene.add(mesh);
       list.push(o);
     }
@@ -141,6 +162,7 @@ export function createToys(scene, hooks = {}) {
   }
 
   function interactBaby(o, baby, sp) {
+    if (o.static) return;
     const dx = o.p.x - baby.x, dz = o.p.z - baby.z, d = Math.hypot(dx, dz), minD = o.k.r + 0.3;
     if (baby.y > 0.25 || d > minD || d < 1e-4) return;
     const nx = dx / d, nz = dz / d;
@@ -177,6 +199,7 @@ export function createToys(scene, hooks = {}) {
     const n = list.length;
     for (let i = 0; i < n; i++) {
       const o = list[i], k = o.k;
+      if (o.static) { o.mesh.position.set(o.p.x, 0, o.p.z); continue; }
       if (k.tub) { duckUpdate(o, dt, t); continue; }
       o.cool = Math.max(0, o.cool - dt);
       o.idle -= dt;
@@ -184,14 +207,18 @@ export function createToys(scene, hooks = {}) {
       if (baby) interactBaby(o, baby, babySpeed || 0);
       vertical(o, dt);
 
-      o.p.x += o.v.x * dt;
-      o.p.z += o.v.z * dt;
-      const ox = o.p.x, oz = o.p.z;
-      resolve?.(o.p, k.r);
-      const dx = o.p.x - ox, dz = o.p.z - oz;
-      if (dx !== 0 || dz !== 0) {
-        const l = Math.hypot(dx, dz), nx = dx / l, nz = dz / l, vn = o.v.x * nx + o.v.z * nz;
-        if (vn < 0) { o.v.x -= (1 + k.bounce) * vn * nx; o.v.z -= (1 + k.bounce) * vn * nz; }
+      const travel = Math.hypot(o.v.x, o.v.z) * dt;
+      const steps = Math.min(6, Math.max(1, Math.ceil(travel / 0.08)));
+      for (let step = 0; step < steps; step++) {
+        o.p.x += (o.v.x * dt) / steps;
+        o.p.z += (o.v.z * dt) / steps;
+        const ox = o.p.x, oz = o.p.z;
+        resolve?.(o.p, k.r);
+        const dx = o.p.x - ox, dz = o.p.z - oz;
+        if (dx !== 0 || dz !== 0) {
+          const l = Math.hypot(dx, dz), nx = dx / l, nz = dz / l, vn = o.v.x * nx + o.v.z * nz;
+          if (vn < 0) { o.v.x -= (1 + k.bounce) * vn * nx; o.v.z -= (1 + k.bounce) * vn * nz; }
+        }
       }
       const f = Math.exp(-k.fr * (o.h > 0 ? 0.3 : 1) * dt);
       o.v.x *= f; o.v.z *= f;
@@ -218,6 +245,19 @@ export function createToys(scene, hooks = {}) {
       for (let j = i + 1; j < n; j++) {
         const a = list[i], b = list[j];
         if (a.k.tub || b.k.tub) continue;
+        if (a.static || b.static) {
+          if (a.static && b.static) continue;
+          const fixed = a.static ? a : b, moving = a.static ? b : a;
+          if (fixed.kind === 'rug') continue;
+          const dx = moving.p.x - fixed.p.x, dz = moving.p.z - fixed.p.z;
+          const dist = Math.hypot(dx, dz), min = fixed.k.r + moving.k.r;
+          if (dist >= min || dist < 1e-4) continue;
+          const nx = dx / dist, nz = dz / dist, push = min - dist;
+          moving.p.x += nx * push; moving.p.z += nz * push;
+          const vn = moving.v.x * nx + moving.v.z * nz;
+          if (vn < 0) { moving.v.x -= (1 + moving.k.bounce) * vn * nx; moving.v.z -= (1 + moving.k.bounce) * vn * nz; }
+          continue;
+        }
         const dx = b.p.x - a.p.x, dz = b.p.z - a.p.z, d = Math.hypot(dx, dz), m = a.k.r + b.k.r;
         if (d >= m || d < 1e-4) continue;
         const nx = dx / d, nz = dz / d, ov = (m - d) / 2;
@@ -238,6 +278,7 @@ export function createToys(scene, hooks = {}) {
     while (n && !n.userData.toy) n = n.parent;
     if (!n) return false;
     const o = n.userData.toy;
+    if (o.static) { hooks.sfx?.(o.k.snd); return false; }
     o.vy = 3.2;
     o.h = Math.max(o.h, 0.001);
     if (!o.k.tub) {
@@ -252,6 +293,6 @@ export function createToys(scene, hooks = {}) {
   return {
     load, update, poke, clear,
     all: () => list,
-    targets: () => list.map((o) => o.mesh),
+    targets: () => list.filter((o) => !o.static).map((o) => o.mesh),
   };
 }

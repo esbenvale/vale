@@ -1,4 +1,5 @@
 import * as W from './sim/wardrobe.js';
+import * as Shop from './sim/shop.js';
 import { BODY_COLORS } from './sim/care.js';
 import { recordEvent, addMemory } from './sim/core.js';
 
@@ -8,50 +9,58 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 export function createDesigner({ outfit, getState, walker, actions, ui, persist, hideBars }) {
   const panel = $('designer'), body = $('dBody');
   let draft = null, snap = null, isOpen = false;
+  let rows = {}, controls = [];
 
   function row(title) {
     const r = document.createElement('div');
     r.className = 'drow';
     r.innerHTML = `<div class="dtitle">${title}</div><div class="dchips"></div>`;
     body.appendChild(r);
-    return r.lastChild;
+    return { wrap: r, title: r.firstChild, chips: r.lastChild };
   }
+  function addControl(key, value, el) { controls.push({ key, value, el }); }
   function chips(title, key) {
-    const c = row(title);
+    const r = row(title);
+    rows[key] = r;
     for (const [v, e, l] of W.OPT[key]) {
       const b = document.createElement('button');
-      b.className = 'dchip' + (draft[key] === v ? ' sel' : '');
+      b.className = 'dchip';
       b.innerHTML = `${e}<small>${l}</small>`;
-      b.onclick = () => {
-        draft[key] = v; outfit.apply(draft);
-        if (key === 'garment' || key === 'pattern') render();
-        else { [...c.children].forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); }
-      };
-      c.appendChild(b);
+      b.onclick = () => { draft[key] = v; outfit.apply(draft); sync(); };
+      addControl(key, v, b);
+      r.chips.appendChild(b);
     }
   }
   function swatches(title, key, list) {
-    const c = row(title);
+    const r = row(title);
+    rows[key] = r;
     for (const v of list) {
       const b = document.createElement('button');
-      b.className = 'dsw' + (draft[key] === v ? ' sel' : '');
+      b.className = 'dsw';
       b.style.background = key === 'fur' ? '#' + BODY_COLORS[v].toString(16).padStart(6, '0') : v;
-      b.onclick = () => { draft[key] = v; outfit.apply(draft); [...c.children].forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); };
-      c.appendChild(b);
+      b.onclick = () => { draft[key] = v; outfit.apply(draft); sync(); };
+      addControl(key, v, b);
+      r.chips.appendChild(b);
     }
   }
-  function render() {
-    const st = body.scrollTop;
+  function sync() {
+    for (const c of controls) c.el.classList.toggle('sel', draft[c.key] === c.value);
+    const wearing = draft.garment !== 'none';
+    rows.pattern.wrap.style.display = wearing ? '' : 'none';
+    rows.c1.wrap.style.display = wearing ? '' : 'none';
+    rows.c2.title.textContent = wearing && draft.pattern !== 'solid' ? 'Pattern & accent colour' : 'Accent colour (scarf, cape, wings…)';
+  }
+  function build() {
     body.innerHTML = '';
+    rows = {}; controls = [];
+    const extra = Shop.paletteColors(getState());
     chips('Clothes', 'garment');
-    if (draft.garment !== 'none') {
-      chips('Pattern', 'pattern');
-      swatches('Main colour', 'c1', W.COLORS);
-      swatches(draft.pattern === 'solid' ? 'Accent colour (belt, scarf, cape…)' : 'Pattern & accent colour', 'c2', W.COLORS);
-    } else swatches('Accent colour (scarf, cape, wings…)', 'c2', W.COLORS);
+    chips('Pattern', 'pattern');
+    swatches('Main colour', 'c1', W.COLORS.concat(extra));
+    swatches('Accent colour (scarf, cape, wings…)', 'c2', W.COLORS.concat(extra));
     chips('Hat', 'hat'); chips('Glasses', 'glasses'); chips('Neck', 'neck'); chips('Back', 'back');
     swatches('Fur colour', 'fur', W.FUR);
-    body.scrollTop = st;
+    sync();
   }
 
   function open() {
@@ -64,7 +73,8 @@ export function createDesigner({ outfit, getState, walker, actions, ui, persist,
     panel.classList.remove('hidden');
     $('dName').value = '';
     $('dCost').textContent = `Save: ${W.SAVE_COST}⭐`;
-    render();
+    build();
+    body.scrollTop = 0;
   }
   function close() {
     isOpen = false;
