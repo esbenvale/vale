@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
+<style>
+  body { background:#14102b; color:#f4f1ff; font:12px/1.5 monospace; padding:10px; white-space:pre-wrap; }
+  .ok { color:#7dffb0; } .bad { color:#ff8a8a; } .w { color:#ffd23f; }
+  iframe { width:100%; height:260px; border:1px solid #554; margin-top:8px; }
+</style>
+</head>
+<body>
+<div id="o">Running…</div>
+<iframe id="f"></iframe>
+<script type="module">
+const o = document.getElementById('o'), L = [], V = [];
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const log = (c, m) => { L.push(`<span class="${c}">${esc(m)}</span>`); o.innerHTML = L.join('\n'); };
+const X = Date.now();
+const base = new URL('js/', location.href).href;
+const get = async (p) => {
+  const r = await fetch(p + '?x=' + X, { cache: 'no-store' });
+  if (!r.ok) throw new Error(p + ' HTTP ' + r.status);
+  return r.text();
+};
+
+// 1) merge remnants + duplicate functions
+log('w', '1) MERGE REMNANTS + DUPLICATES in js/main.js');
+let main = '';
+try { main = await get('js/main.js'); } catch (e) { log('bad', e.message); V.push(e.message); }
+main.split('\n').forEach((ln, i) => {
+  if (/^(<{7}|={7}|>{7})/.test(ln)) { log('bad', `conflict marker, line ${i + 1}: ${ln.slice(0, 40)}`); V.push('Conflict markers remain in main.js'); }
+});
+const fnCount = {};
+for (const m of main.matchAll(/^function\s+([\w$]+)/gm)) fnCount[m[1]] = (fnCount[m[1]] || 0) + 1;
+Object.entries(fnCount).filter(([, n]) => n > 1).forEach(([k, n]) => { log('bad', `function ${k} is declared ${n} times`); V.push('Duplicate function ' + k); });
+if (!V.length) log('ok', 'no markers, no duplicate functions');
+
+// 2) syntax / duplicate declarations (module parse)
+log('w', '\n2) SYNTAX CHECK (module parse)');
+try {
+  const patched = main
+    .replace(/from\s+'(\.\/[^']+)'/g, (_, p) => `from '${new URL(p, base).href}?x=${X}'`)
+    .replace(/import\.meta\.url/g, `'${base}main.js'`);
+  const blob = URL.createObjectURL(new Blob([patched], { type: 'text/javascript' }));
+  await import(blob);
+  log('ok', 'main.js parsed fine');
+} catch (e) {
+  if (e && e.name === 'SyntaxError') { log('bad', 'SYNTAX ERROR: ' + e.message); V.push('Syntax error in main.js: ' + e.message); }
+  else log('ok', `parsed fine (it stopped at runtime in this test page, which is expected: ${e && e.message})`);
+}
+
+// 3) imports
+log('w', '\n3) IMPORTS used by main.js');
+const mods = {};
+for (const m of main.matchAll(/import\s+(?:\*\s+as\s+\w+|\{([^}]*)\}|\w+)\s+from\s+'(\.\/[^']+)'/g)) {
+  const names = m[1], p = m[2];
+  try {
+    const ns = mods[p] || (mods[p] = await import(new URL(p, base).href + '?x=' + X));
+    const miss = (names || '').split(',').map((s) => s.trim().split(/\s+as\s+/)[0]).filter(Boolean).filter((n) => !(n in ns));
+    log(miss.length ? 'bad' : 'ok', `${miss.length ? '✗' : '✓'} ${p}${miss.length ? '   missing exports: ' + miss.join(', ') : ''}`);
+    if (miss.length) V.push(`${p} does not export: ${miss.join(', ')}`);
+  } catch (e) { log('bad', `✗ ${p}: ${e.name}: ${e.message}`); V.push(`${p} failed to load: ${e.message}`); }
+}
+
+// 4) maps API
+log('w', '\n4) MAPS API that main.js calls');
+try {
+  const T = await import('three');
+  const mm = mods['./world/maps.js'] || await import(base + 'world/maps.js?x=' + X);
+  const maps = mm.createMaps(new T.Scene());
+  log('ok', 'createMaps returns: ' + Object.keys(maps).join(', '));
+  const miss = ['get', 'getAll', 'regionAt', 'spawn', 'resolve'].filter((n) => main.includes('maps.' + n) && typeof maps[n] !== 'function');
+  if (miss.length) { log('bad', 'main.js calls but maps.js lacks: ' + miss.join(', ')); V.push('maps.js is missing: ' + miss.join(', ')); }
+  else log('ok', 'every maps.* function main.js calls exists');
+} catch (e) { log('bad', 'maps check failed: ' + e.message); V.push('maps check: ' + e.message); }
+
+// 5) live run, errors captured
+log('w', '\n5) LIVE RUN (the game runs in the box below for 7 s)');
+const errs = [];
+window.addEventListener('message', (e) => { if (e.data && e.data.vale) errs.push(e.data.vale); });
+try {
+  let html = await get('index.html');
+  const hook = `<base href="${location.href.replace(/[^/]*$/, '')}"><script>
+(function(){var p=function(m){parent.postMessage({vale:String(m).slice(0,160)},'*')};
+window.addEventListener('error',function(e){p((e.message||'error')+' @'+String(e.filename||'').split('/').slice(-2).join('/')+':'+e.lineno)});
+window.addEventListener('unhandledrejection',function(e){p('promise: '+((e.reason&&e.reason.message)||e.reason))});
+var ce=console.error;console.error=function(){p('console.error: '+[].slice.call(arguments).join(' '));ce.apply(console,arguments)};})();<\/script>`;
+  html = html.replace(/<head>/i, '<head>' + hook);
+  const f = document.getElementById('f');
+  f.srcdoc = html;
+  await new Promise((r) => setTimeout(r, 7000));
+  const d = f.contentDocument;
+  const vis = (id) => { const e = d.getElementById(id); return !!e && !e.classList.contains('hidden'); };
+  log('ok', `game UI after 7 s: setup=${vis('setup')} actionBar=${vis('actionBar')} needs=${vis('needs')} hud=${vis('hud')}`);
+  const hud = d.getElementById('hudText') ? d.getElementById('hudText').textContent : '';
+  if (hud) log('w', 'top-of-screen text: ' + hud);
+  [...new Set(errs)].slice(0, 10).forEach((m) => { log('bad', '→ ' + m); V.push('Runtime: ' + m); });
+  if (!errs.length) log('ok', 'no runtime errors thrown in 7 s');
+} catch (e) { log('bad', 'live run failed: ' + e.message); }
+
+log('w', '\nVERDICT');
+if (!V.length) log('ok', 'These checks found nothing. If it is still blue, send me this whole page.');
+[...new Set(V)].forEach((v) => log('bad', '→ ' + v));
+</script>
+</body>
+</html>
