@@ -1,3 +1,4 @@
+
 import * as THREE from 'three';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 import { MAPS, createMaps } from './maps.js';
@@ -78,14 +79,14 @@ function makeGround(scene) {
   );
 
   ocean.rotation.x = -Math.PI / 2;
-  ocean.position.set(0, -1.1, ISLAND_CENTER.z);
+  ocean.position.set(0, -0.55, ISLAND_CENTER.z);
   ocean.receiveShadow = true;
   group.add(ocean);
 
   const shape = islandShape();
 
   const sand = new THREE.Mesh(
-    new THREE.ShapeGeometry(shape, 40),
+    new THREE.ShapeGeometry(shape, 48),
     new THREE.MeshStandardMaterial({
       color: 0xd8bd87,
       roughness: 1
@@ -93,13 +94,13 @@ function makeGround(scene) {
   );
 
   sand.rotation.x = -Math.PI / 2;
-  sand.position.set(0, -0.8, ISLAND_CENTER.z);
+  sand.position.set(0, -0.12, ISLAND_CENTER.z);
   sand.scale.set(1.035, 1.035, 1);
   sand.receiveShadow = true;
   group.add(sand);
 
   const grass = new THREE.Mesh(
-    new THREE.ShapeGeometry(shape, 40),
+    new THREE.ShapeGeometry(shape, 48),
     new THREE.MeshStandardMaterial({
       color: 0x6eaa65,
       roughness: 1
@@ -107,7 +108,7 @@ function makeGround(scene) {
   );
 
   grass.rotation.x = -Math.PI / 2;
-  grass.position.set(0, -0.62, ISLAND_CENTER.z);
+  grass.position.set(0, 0, ISLAND_CENTER.z);
   grass.receiveShadow = true;
   group.add(grass);
 
@@ -131,7 +132,7 @@ function makeGround(scene) {
 
       mesh.position.set(
         (x1 + x2) / 2,
-        -0.48,
+        0.035,
         ISLAND_CENTER.z + (z1 + z2) / 2
       );
 
@@ -190,7 +191,6 @@ function loadModels() {
     const results = {};
     let cursor = 0;
 
-    // Limit simultaneous downloads for mobile devices.
     async function worker() {
       while (cursor < entries.length) {
         const index = cursor++;
@@ -259,7 +259,7 @@ function addFloor(map, color, radius = 30) {
   );
 
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.43;
+  floor.position.y = 0.025;
   floor.receiveShadow = true;
   map.group.add(floor);
 }
@@ -273,7 +273,7 @@ function addRoad(parent, x, z, width, length, rotation = 0) {
     })
   );
 
-  road.position.set(x, -0.38, z);
+  road.position.set(x, 0.065, z);
   road.rotation.y = rotation;
   road.receiveShadow = true;
   parent.add(road);
@@ -308,7 +308,7 @@ function placeModel(source, parent, x, z, height, rotation = 0) {
   return model;
 }
 
-function addCollider(model, colliders) {
+function addCollider(model, colliders, mapColliders) {
   if (!model) return;
 
   model.updateMatrixWorld(true);
@@ -316,18 +316,23 @@ function addCollider(model, colliders) {
 
   if (box.isEmpty()) return;
 
-  colliders.push({
+  const collider = {
     x1: box.min.x,
     x2: box.max.x,
     z1: box.min.z,
     z2: box.max.z
-  });
+  };
+
+  colliders.push(collider);
+
+  if (mapColliders) {
+    mapColliders.push(collider);
+  }
 }
 
 async function buildIslandAssets(regions, colliders) {
   const assets = await loadModels();
 
-  // Replace the old primitive scenery after the models are ready.
   for (const map of Object.values(regions)) {
     clearMap(map);
   }
@@ -346,11 +351,14 @@ async function buildIslandAssets(regions, colliders) {
       rotation
     );
 
-    if (solid) addCollider(model, colliders);
+    if (solid) {
+      addCollider(model, colliders, map.colliders);
+    }
+
     return model;
   };
 
-  // TOWN: residential streets, shops and a central plaza.
+  // TOWN
   const city = regions.city;
 
   if (city) {
@@ -360,7 +368,7 @@ async function buildIslandAssets(regions, colliders) {
     addRoad(city.group, 0, 0, 116, 5, Math.PI / 2);
 
     const plaza = new THREE.Mesh(
-      new THREE.CircleGeometry(12, 48),
+      new THREE.CircleGeometry(12, 64),
       new THREE.MeshStandardMaterial({
         color: 0xd8c7a4,
         roughness: 1
@@ -368,7 +376,8 @@ async function buildIslandAssets(regions, colliders) {
     );
 
     plaza.rotation.x = -Math.PI / 2;
-    plaza.position.y = -0.32;
+    plaza.position.y = 0.085;
+    plaza.receiveShadow = true;
     city.group.add(plaza);
 
     const homes = [
@@ -411,7 +420,7 @@ async function buildIslandAssets(regions, colliders) {
     }
   }
 
-  // BEACH: palms around the sand and open play area.
+  // BEACH
   const beach = regions.beach;
 
   if (beach) {
@@ -429,7 +438,7 @@ async function buildIslandAssets(regions, colliders) {
     }
   }
 
-  // FOREST: a dense ring of oak trees around a clearing.
+  // FOREST
   const forest = regions.forest;
 
   if (forest) {
@@ -454,7 +463,7 @@ async function buildIslandAssets(regions, colliders) {
     });
   }
 
-  // SNOWLAND: tall pines around the frozen centre.
+  // SNOWLAND
   const snow = regions.snowland;
 
   if (snow) {
@@ -469,7 +478,7 @@ async function buildIslandAssets(regions, colliders) {
     }
   }
 
-  // PLAYGROUND: trees frame the existing play area.
+  // PLAYGROUND
   const playground = regions.playground;
 
   if (playground) {
@@ -517,7 +526,6 @@ export function createConnectedMaps(scene, homeColliders = []) {
 
   const ground = makeGround(scene);
 
-  // Load the models without blocking the game's initial boot.
   const assetsReady = buildIslandAssets(regions, colliders)
     .catch((error) => {
       console.error('[VALE] Island asset loading failed:', error);
